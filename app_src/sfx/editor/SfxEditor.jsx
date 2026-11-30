@@ -28,6 +28,19 @@ const fromHex = (hex) => {
   return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : null;
 };
 const DEG = 180 / Math.PI;
+
+// Photoshop's turn cursor: a curved double arrow around the corner nearest
+// the pointer, one for each quarter around the frame (0 top right, then
+// clockwise)
+const ROTATE_CURSORS = [0, 90, 180, 270].map((turn) => {
+  const shape = "<path d='M5 7A12 12 0 0 1 17 19' fill='none' stroke='STROKE' stroke-width='WIDTH'/>" +
+    "<path d='M1.5 7L6 3.5V10.5Z M17 22.5L13.5 18H20.5Z' fill='FILL' stroke='STROKE2' stroke-width='0.8' stroke-linejoin='round'/>";
+  const under = shape.replace(/STROKE2/g, "#fff").replace("STROKE", "#fff").replace("WIDTH", "4").replace("FILL", "#fff");
+  const over = shape.replace(/STROKE2/g, "#fff").replace("STROKE", "#000").replace("WIDTH", "1.6").replace("FILL", "#000");
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g transform='rotate(" + turn + " 12 12)'>" + under + over + "</g></svg>";
+  return "url(\"data:image/svg+xml," + encodeURIComponent(svg) + "\") 12 12, crosshair";
+});
+const rotateCursorAt = (dx, dy) => ROTATE_CURSORS[dx >= 0 ? (dy < 0 ? 0 : 1) : (dy >= 0 ? 2 : 3)];
 const HANDLE = 9;
 const UNDO_LIMIT = 120;
 
@@ -72,7 +85,7 @@ const FALLBACK = {
   sfxHelpCurveTitle: "Curve",
   sfxHelpCurve: "Click a small square=Show its handles|Drag a small square=Move the anchor|Drag a handle=Shape the curve|Alt+Handle=One side only",
   sfxHelpSelectionTitle: "Selected",
-  sfxHelpSelection: "Drag=Move|Drag a corner or side=Stretch|Shift+Corner=Scale from the middle|Ctrl+Corner=Distort|Ctrl+Side=Skew|Outside a corner / ●=Rotate|Shift+Click=Add/remove|Drag ◆=Bend just this stretch|Drag an end=Bend the path at the selection|Ctrl / Alt / Shift+End=Only the selected characters",
+  sfxHelpSelection: "Drag=Move|Drag a corner or side=Stretch|Shift+Corner=Scale from the middle|Ctrl+Corner=Distort|Ctrl+Side=Skew|Outside the frame / ●=Rotate|Ctrl+Drag=Move|Shift+Click=Add/remove|Drag ◆=Bend just this stretch|Drag an end=Bend the path at the selection|Ctrl / Alt / Shift+End=Only the selected characters",
   sfxHelpKeysTitle: "Keys",
   sfxHelpKeys: "Arrows=Move (Shift: 10 px)|[ ]=Rotate (Shift: 15°)|+ −=Size|Tab=Next character|Ctrl+A=All|Delete=Remove|Esc=Deselect",
   sfxHelpDrawTitle: "Freehand",
@@ -504,7 +517,13 @@ export default function SfxEditor({ init, bridge }) {
     let lineGlyph = null;
     // Space + drag, or the middle button: the view moves, whatever is under the pointer
     if (event.button === 1 || spaceRef.current) mode = "pan";
-    else if (kind === "empty") mode = tool === "draw" || event.altKey ? "draw" : "marquee";
+    else if (kind === "empty") {
+      // One character in its frame: a drag anywhere outside the frame turns
+      // it, as in Photoshop's Free Transform (Shift+drag still adds to the
+      // selection, a click still clears it)
+      if (tool === "draw" || event.altKey) mode = "draw";
+      else mode = selection.length === 1 && placements[selection[0]] && !event.shiftKey ? "rotate" : "marquee";
+    }
     // Alt+drag on a character: the whole SFX, unless it is one of the selected
     else if (kind === "glyph" && event.altKey) mode = selection.indexOf(index) >= 0 ? "glyph" : "move";
     // The dashed line lies on top of the characters, so a drag on it moves
@@ -531,8 +550,12 @@ export default function SfxEditor({ init, bridge }) {
     }
     if (kind === "anchor" && mode === "anchor") setAnchorPick(index);
     if (mode === "marquee" && !event.shiftKey) setAnchorPick(null);
+    let removeOnClick = false;
     if (mode === "glyph") {
-      if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      // Ctrl on the one character in its frame: a drag moves it, as in
+      // Photoshop's Free Transform; a click still takes it out
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && selection.length === 1 && selection[0] === index) removeOnClick = true;
+      else if (event.shiftKey || event.ctrlKey || event.metaKey) {
         // Shift/Ctrl+click: add or remove this character, no drag
         selection = selection.indexOf(index) >= 0 ? selection.filter((i) => i !== index) : selection.concat([index]).sort((a, b) => a - b);
         setSelected(selection);
@@ -547,7 +570,7 @@ export default function SfxEditor({ init, bridge }) {
       mode, index, start: point, last: point, base: modelRef.current, changed: false,
       screen: [event.clientX, event.clientY], view: v, selection, additive: event.shiftKey,
       center: selection.length ? selectionCenter(modelRef.current, selection) : null,
-      mid: pathMidpoint(modelRef.current.path), lineGlyph,
+      mid: pathMidpoint(modelRef.current.path), lineGlyph, removeOnClick, outside: kind === "empty" && mode === "rotate",
     };
     // A corner of one character's frame: the pointer holds the corner where
     // it took it (the handle sits a few px outside the character's box)
@@ -660,7 +683,35 @@ export default function SfxEditor({ init, bridge }) {
     }
   };
 
+  // The turn cursor outside a single character's frame, pointing round the
+  // nearest corner; Photoshop keeps it on while the character turns
+  const updateRotateCursor = (event) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const drag = dragRef.current;
+    const sel = selectedRef.current;
+    const placed = sel.length === 1 ? placements[sel[0]] : null;
+    let cursor = "";
+    if (placed && (drag ? drag.mode === "rotate" : tool !== "draw" && !spaceRef.current && !event.altKey)) {
+      const point = toDoc(event);
+      const quad = glyphQuad(placed);
+      const inside = !drag && quad.every((a, k) => {
+        const b = quad[(k + 1) % 4];
+        const c = quad[(k + 2) % 4];
+        const side = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+        const ref = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        return side * ref >= 0;
+      });
+      if (!inside) {
+        const centre = drag ? drag.center : quad.reduce((sum, q) => [sum[0] + q[0] / 4, sum[1] + q[1] / 4], [0, 0]);
+        cursor = rotateCursorAt(point[0] - centre[0], point[1] - centre[1]);
+      }
+    }
+    if (svg.style.cursor !== cursor) svg.style.cursor = cursor;
+  };
+
   const onPointerMove = (event) => {
+    updateRotateCursor(event);
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.mode === "pan") {
@@ -717,6 +768,13 @@ export default function SfxEditor({ init, bridge }) {
     }
     if (drag.changed) remember(drag.base);
     else if (drag.mode === "move" && !drag.moved && drag.lineGlyph !== null) setSelected([drag.lineGlyph]);
+    else if (drag.removeOnClick && !drag.moved) setSelected([]);
+    // A click outside the frame: nothing selected, as on an empty spot
+    else if (drag.outside && !drag.moved) {
+      setSelected([]);
+      setAnchorPick(null);
+    }
+    updateRotateCursor(event);
   };
 
   /* ----------------------------- keyboard ---------------------------- */
@@ -920,7 +978,7 @@ export default function SfxEditor({ init, bridge }) {
   let handles = null;
   // One character: Photoshop's Free Transform frame, right on its box, with
   // a handle on each corner and side and its outline drawn over it.
-  // Turning: drag just outside a corner.
+  // Turning: drag anywhere outside the frame.
   let transformFrame = null;
   if (single) {
     const quad = glyphQuad(single).map(toScreen);
