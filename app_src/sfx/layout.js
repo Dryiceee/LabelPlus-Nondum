@@ -799,17 +799,60 @@ const wrapDegrees = (deg) => {
   return d === -180 ? 180 : d;
 };
 
-// Centre of some characters: the middle of their centres' box
-export function selectionCenter(model, indices) {
+const emBox = (em) => ({ left: -em / 2, top: -em / 2, right: em / 2, bottom: em / 2 });
+
+// The middle of one placed character's frame: where its free transform takes
+// the middle of its box (boxOf(ch): the box in character units, the em
+// square by default), as Photoshop's reference point
+export function glyphCenter(model, placement, boxOf = null) {
+  const box = (boxOf && boxOf(placement.ch)) || emBox(model.em);
+  const warp = model.glyphs[placement.index] && model.glyphs[placement.index].warp;
+  return glyphMapper(placement, model.em, warp)((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+}
+
+// Centre of some characters, where Photoshop turns and resizes them: one
+// character, the middle of its frame; several, the middle of the box round
+// their frames (free transforms included)
+export function selectionCenter(model, indices, boxOf = null) {
   const placed = layoutGlyphs(model);
+  const list = indices.map((i) => placed[i]).filter(Boolean);
+  if (!list.length) return null;
+  if (list.length === 1) return glyphCenter(model, list[0], boxOf);
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  list.forEach((p) => {
+    const box = (boxOf && boxOf(p.ch)) || emBox(model.em);
+    const at = glyphMapper(p, model.em, model.glyphs[p.index] && model.glyphs[p.index].warp);
+    [at(box.left, box.top), at(box.right, box.top), at(box.right, box.bottom), at(box.left, box.bottom)].forEach((q) => {
+      left = Math.min(left, q[0]); right = Math.max(right, q[0]);
+      top = Math.min(top, q[1]); bottom = Math.max(bottom, q[1]);
+    });
+  });
+  return [(left + right) / 2, (top + bottom) / 2];
+}
+
+// Some characters given a new turn or size (fn(glyph) -> {rot?, scale?}),
+// each about the middle of its own frame, so a free-transformed character
+// turns where it is drawn
+export function setEachInPlace(model, indices, fn, boxOf = null) {
+  const placed = layoutGlyphs(model);
+  const glyphs = model.glyphs.slice();
   indices.forEach((i) => {
     const p = placed[i];
-    if (!p) return;
-    left = Math.min(left, p.x); right = Math.max(right, p.x);
-    top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
+    const g = glyphs[i];
+    if (!p || !g) return;
+    const next = fn(g, i) || {};
+    const rot = next.rot !== undefined ? next.rot : g.rot;
+    const scale = next.scale !== undefined ? next.scale : g.scale;
+    const c = glyphCenter(model, p, boxOf);
+    const a = ((rot - g.rot) * Math.PI) / 180;
+    const k = g.scale > 0 ? scale / g.scale : 1;
+    const rx = p.x - c[0];
+    const ry = p.y - c[1];
+    const nx = c[0] + k * (rx * Math.cos(a) - ry * Math.sin(a));
+    const ny = c[1] + k * (rx * Math.sin(a) + ry * Math.cos(a));
+    glyphs[i] = Object.assign({}, g, next, { dx: g.dx + nx - p.x, dy: g.dy + ny - p.y });
   });
-  return left === Infinity ? null : [(left + right) / 2, (top + bottom) / 2];
+  return Object.assign({}, model, { glyphs });
 }
 
 // Move, turn (degrees) and resize some characters together, around `center`
@@ -871,16 +914,16 @@ export function resetLayout(model, { center = null, vertical = false } = {}) {
 }
 
 // Each of some characters turned in place by `angle` degrees
-export function turnEach(model, indices, angle) {
-  return updateGlyphs(model, indices, (g) => ({ rot: wrapDegrees(g.rot + angle) }));
+export function turnEach(model, indices, angle, boxOf = null) {
+  return setEachInPlace(model, indices, (g) => ({ rot: wrapDegrees(g.rot + angle) }), boxOf);
 }
 
 // Some characters growing (factor > 1) or shrinking toward one end of the
 // selection: the far character keeps its size, the near one gets `factor`
-export function rampSize(model, indices, factor, towardEnd) {
+export function rampSize(model, indices, factor, towardEnd, boxOf = null) {
   const list = indices.slice().sort((a, b) => a - b);
   const n = list.length;
-  return updateGlyphs(model, list, (g, i) => {
+  return setEachInPlace(model, list, (g, i) => {
     const rank = list.indexOf(i);
     const t = n > 1 ? (towardEnd ? rank / (n - 1) : 1 - rank / (n - 1)) : 1;
     return { scale: clamp(g.scale * lerp(1, factor, t), LIMITS.glyphScale[0], LIMITS.glyphScale[1]) };

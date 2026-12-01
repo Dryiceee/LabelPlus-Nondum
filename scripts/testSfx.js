@@ -464,6 +464,31 @@ const ring = (x, y, outer, inner) => {
   near(movedCorner[0], at.x + 60, 1e-6, "the dragged corner lands on the pointer");
   near(thinMap(-20, -50)[0], at.x - 20, 1e-6, "the opposite corner stays");
 
+  // Turning a free-transformed character: about the middle of its frame,
+  // which stays put, not about the spot it had before the transform
+  const boxOf = () => box;
+  const frameMiddle = layout.selectionCenter(stretched, [0], boxOf);
+  near(frameMiddle[0], at.x + 25, 1e-9, "the stretched frame's middle");
+  near(frameMiddle[1], at.y, 1e-9);
+  const middleAfter = (m) => layout.glyphCenter(m, layout.layoutGlyphs(m)[0], boxOf);
+  const turnedFrame = layout.transformSelection(stretched, [0], { angle: 90, center: frameMiddle });
+  near(middleAfter(turnedFrame)[0], at.x + 25, 1e-9, "turned about its frame");
+  near(middleAfter(turnedFrame)[1], at.y, 1e-9);
+  const typed = layout.setEachInPlace(stretched, [0], () => ({ rot: 45, scale: 2 }), boxOf);
+  assert.strictEqual(typed.glyphs[0].rot, 45);
+  assert.strictEqual(typed.glyphs[0].scale, 2);
+  near(middleAfter(typed)[0], at.x + 25, 1e-9, "the panel's fields keep the frame's middle");
+  near(middleAfter(typed)[1], at.y, 1e-9);
+  near(middleAfter(layout.turnEach(stretched, [0], 30, boxOf))[0], at.x + 25, 1e-9, "Alt+end turns it in place");
+  near(middleAfter(layout.rampSize(stretched, [0], 1.5, true, boxOf))[1], at.y, 1e-9, "Shift+end resizes it in place");
+  // Several: the middle of the box round their frames
+  const pair = layout.normalizeModel({ text: "咚咚", em, path: { type: "line", p0: [0, 0], p1: [200, 0] } });
+  const [p0, p1] = layout.layoutGlyphs(pair);
+  const pairStretched = layout.freeTransformGlyph(pair, 1, 5, [p1.x + 150, p1.y], { box });
+  const pairMiddle = layout.selectionCenter(pairStretched, [0, 1], boxOf);
+  near(pairMiddle[0], (p0.x - 50 + p1.x + 150) / 2, 1e-9, "box round both frames");
+  near(pairMiddle[1], p0.y, 1e-9);
+
   // The shape written to Photoshop follows the transform
   const square2 = [{ op: "add", paths: [{ closed: true, pts: square.map((p) => [p[0], p[1], p[0], p[1], p[0], p[1], false]) }] }];
   const written = layout.composeShape(distorted, { "咚": square2 })[0].paths[0].pts.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);

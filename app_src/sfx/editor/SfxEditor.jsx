@@ -10,7 +10,7 @@ import React from "react";
 import {
   chars, layoutGlyphs, glyphMatrix, samplePath, pathEnds, moveEnd, bendTo, bendHandle,
   translatePath, scalePath, pathMidpoint, smoothStroke, trackingOf, withTracking, withText, normalizeModel,
-  defaultGlyph, LIMITS, transformSelection, updateGlyphs, removeGlyphs, resetLayout, selectionCenter, turnEach, rampSize, bendAtSelection,
+  defaultGlyph, LIMITS, transformSelection, updateGlyphs, removeGlyphs, resetLayout, selectionCenter, setEachInPlace, turnEach, rampSize, bendAtSelection,
   bendWhole, bendStretch, stretchHandle, pathAnchors, moveHandle, moveAnchor, handleSegments, handlePoint,
   glyphMapper, placedOutline, freeTransformGlyph, emSquare, frameHandles,
 } from "../layout";
@@ -569,7 +569,7 @@ export default function SfxEditor({ init, bridge }) {
     dragRef.current = {
       mode, index, start: point, last: point, base: modelRef.current, changed: false,
       screen: [event.clientX, event.clientY], view: v, selection, additive: event.shiftKey,
-      center: selection.length ? selectionCenter(modelRef.current, selection) : null,
+      center: selection.length ? selectionCenter(modelRef.current, selection, boxOf) : null,
       mid: pathMidpoint(modelRef.current.path), lineGlyph, removeOnClick, outside: kind === "empty" && mode === "rotate",
     };
     // A corner of one character's frame: the pointer holds the corner where
@@ -661,9 +661,9 @@ export default function SfxEditor({ init, bridge }) {
       case "selEnd":
         return bendAtSelection(base, drag.selection, drag.index, point);
       case "selTurnChars":
-        return turnEach(base, drag.selection, (event.clientX - drag.screen[0]) * 0.5);
+        return turnEach(base, drag.selection, (event.clientX - drag.screen[0]) * 0.5, boxOf);
       case "selEndSize":
-        return rampSize(base, drag.selection, clamp(Math.exp(-(event.clientY - drag.screen[1]) / 150), 0.1, 10), drag.index === 1);
+        return rampSize(base, drag.selection, clamp(Math.exp(-(event.clientY - drag.screen[1]) / 150), 0.1, 10), drag.index === 1, boxOf);
       case "rotate": {
         const c = drag.center;
         const a0 = Math.atan2(drag.start[1] - c[1], drag.start[0] - c[0]);
@@ -857,12 +857,12 @@ export default function SfxEditor({ init, bridge }) {
       } else if (event.key === "[" || event.key === "]") {
         event.preventDefault();
         const angle = (event.key === "[" ? -1 : 1) * (big ? 15 : 1);
-        edit((m) => transformSelection(m, selection, { angle }), "rotate");
+        edit((m) => transformSelection(m, selection, { angle, center: selectionCenter(m, selection, boxOf) }), "rotate");
       } else if (event.key === "+" || event.key === "=" || event.key === "-" || event.key === "_") {
         event.preventDefault();
         const up = event.key === "+" || event.key === "=";
         const k = Math.pow(big ? 1.1 : 1.02, up ? 1 : -1);
-        edit((m) => transformSelection(m, selection, { k }), "size");
+        edit((m) => transformSelection(m, selection, { k, center: selectionCenter(m, selection, boxOf) }), "size");
       } else if (event.key === "Backspace" || event.key === "Delete") {
         event.preventDefault();
         const next = removeGlyphs(modelRef.current, selection);
@@ -989,9 +989,12 @@ export default function SfxEditor({ init, bridge }) {
       outline: outlines[single.ch] ? toSvgPath(placedOutline(outlines[single.ch], single, model.em, singleWarp)) : null,
     };
   } else if (quads.length > 1) {
-    const xs = [].concat(...quads.map((q) => q.map((p) => p[0])));
-    const ys = [].concat(...quads.map((q) => q.map((p) => p[1])));
-    const box = { left: Math.min(...xs) - 4, top: Math.min(...ys) - 4, right: Math.max(...xs) + 4, bottom: Math.max(...ys) + 4 };
+    // Round the characters' own frames (not the padded outlines, whose pad
+    // a stretched character stretches): its middle is where they turn
+    const frames = selectedPlacements.map((placement) => glyphQuad(placement).map(toScreen));
+    const xs = [].concat(...frames.map((q) => q.map((p) => p[0])));
+    const ys = [].concat(...frames.map((q) => q.map((p) => p[1])));
+    const box = { left: Math.min(...xs) - 8, top: Math.min(...ys) - 8, right: Math.max(...xs) + 8, bottom: Math.max(...ys) + 8 };
     const topMid = [(box.left + box.right) / 2, box.top];
     handles = { topMid, knob: [topMid[0], topMid[1] - 22], corner: [box.right, box.bottom], frame: box };
   }
@@ -1298,8 +1301,8 @@ export default function SfxEditor({ init, bridge }) {
             ) : null}
             {firstGlyph ? (
               <React.Fragment>
-                <Field label={t("sfxGlyphRotation")} value={firstGlyph.rot} min={-180} max={180} unit="°" onChange={(value) => editSelected(() => ({ rot: clamp(value, LIMITS.rotation[0], LIMITS.rotation[1]) }), "grot")} />
-                <Field label={t("sfxGlyphSize")} value={firstGlyph.scale * 100} min={10} max={500} unit="%" onChange={(value) => editSelected(() => ({ scale: clamp(value / 100, LIMITS.glyphScale[0], LIMITS.glyphScale[1]) }), "gscale")} />
+                <Field label={t("sfxGlyphRotation")} value={firstGlyph.rot} min={-180} max={180} unit="°" onChange={(value) => edit((m) => setEachInPlace(m, selectedRef.current, () => ({ rot: clamp(value, LIMITS.rotation[0], LIMITS.rotation[1]) }), boxOf), "grot")} />
+                <Field label={t("sfxGlyphSize")} value={firstGlyph.scale * 100} min={10} max={500} unit="%" onChange={(value) => edit((m) => setEachInPlace(m, selectedRef.current, () => ({ scale: clamp(value / 100, LIMITS.glyphScale[0], LIMITS.glyphScale[1]) }), boxOf), "gscale")} />
                 <button type="button" className="sfx-wide" onClick={() => editSelected(() => defaultGlyph())}>{t(selected.length > 1 ? "sfxResetSelected" : "sfxResetGlyph")}</button>
               </React.Fragment>
             ) : <div className="sfx-hint">{t("sfxNoSelection")}</div>}
