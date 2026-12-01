@@ -17,8 +17,26 @@
 // cleanup polygon and the text colour.
 
 import {
-  area, bodyBounds, box, clipToSide, contains, findCut, flatten, forcedCut, planCleanup, polygonContour, shapeKind, simplify, fillTone,
+  area, bodyBounds, bodyCentre, box, clipToSide, contains, findCut, flatten, forcedCut, planCleanup, polygonContour, shapeKind, simplify, fillTone,
 } from "./geometry";
+
+// TypeR 3.0.5 (ScanR/TypeR commit 43b581c6, app_src/oneClick/bubblePlan.js
+// centredBody): where a text is centred in a bubble or a chamber. A single
+// bubble takes the centroid of its tail-free body; a chamber takes the
+// point halfway between that centroid and the centre of the body's box
+// (bodyCentre, chamber = true). The point must lie inside cleanPolygon.
+// Upstream falls back on bodyBounds' middle; here the point is null instead,
+// so the caller keeps the landing LabelPlus-Nondum already had for the text.
+export const centredPoint = (polygon, cleanPolygon, chamber) => {
+  let centre = null;
+  try {
+    centre = bodyCentre(polygon, chamber);
+  } catch (degenerate) {
+    centre = null;
+  }
+  if (!centre || !isFinite(centre.x) || !isFinite(centre.y)) return null;
+  return cleanPolygon && cleanPolygon.length >= 3 && contains(cleanPolygon, centre) ? centre : null;
+};
 
 const PATH_COMPONENT_LIMIT = 512;
 const PATH_POINT_LIMIT = 4096;
@@ -261,6 +279,9 @@ const finishPlan = (input, parts) => {
     // White text on a black bubble; null keeps the style's own colour
     textColor: textColorFor(parts.fillRGB),
     selection: { ...parts.layoutBounds, bubbleKind: parts.kind },
+    // The polygon TypeR 3.0.5 hands centredBody: the chamber after its cut,
+    // before simplify (the outline itself for a single bubble)
+    layoutPolygon: parts.layoutPolygon || parts.cleanPolygon || null,
   };
   return plan;
 };
@@ -351,6 +372,7 @@ export const buildBubblePlan = (input, options = {}) => {
     fill: clean.fill,
     fillRGB: rgb,
     layoutBounds,
+    layoutPolygon: chamber,
   });
 };
 

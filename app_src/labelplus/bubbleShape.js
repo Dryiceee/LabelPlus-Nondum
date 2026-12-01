@@ -1,8 +1,18 @@
 // What TypeR's Align does with a wand selection, done on the shape the finder
 // read from the page: the same opening cuts tails and spikes, and the same
 // chamber engine (oneClick/alignPlan.js) splits a double bubble. Pure.
+//
+// The point a text finally goes to is TypeR 3.0.5's (ScanR/TypeR commit
+// 43b581c6, geometry.js bodyCentre, bubblePlan.js centredBody, connected.js):
+// the centroid of a single bubble's tail-free body, and for a chamber halfway
+// between that centroid and the centre of the body's box. It is computed on
+// the traced outline in page pixels, after the chambers are assigned, and
+// only replaces xMid/yMid; whenever it cannot be trusted the text keeps the
+// landing below (openedBox, the chamber's body, splitBubble's box).
 
 import { planAlignment } from "../oneClick/alignPlan";
+import { buildBubblePlan, centredPoint, subpathsFromDescriptor } from "../oneClick/bubblePlan";
+import { contains } from "../oneClick/geometry";
 import { nearestPixel, seedInBox } from "./bubbleFinder";
 
 // Same values as _getAdaptiveSelectionOpenRadius in the hosts
@@ -15,6 +25,9 @@ const SMOOTH_RADIUS = 3;
 const SPLIT_STEP = 2;
 const MAX_SPLIT_RADIUS = 80;
 const MIN_CHAMBER_SHARE = 0.06;
+// openedBox's core around the label holds this share of the whole core: the
+// opening left one body (a tail at most), not two bubbles touching
+const WHOLE_CORE_SHARE = 0.8;
 // Whitening, TypeR's Auto clean values: the fill stops short of the outline,
 // further on black bubbles, and tiny or page-sized areas are left alone
 const CLEAN_INSET_LIGHT = 3;
@@ -124,6 +137,9 @@ function openedBox(page, bubble, point) {
     }
   }
   if (start < 0) return own;
+  let core = 0;
+  for (let at = 0; at < w * h; at++) if (distance[at] >= radius) core++;
+  let reached = 0;
   const seen = new Uint8Array(w * h);
   const stack = [start];
   seen[start] = 1;
@@ -135,6 +151,7 @@ function openedBox(page, bubble, point) {
     const at = stack.pop();
     const y = (at / w) | 0;
     const x = at - y * w;
+    reached++;
     if (x < left) left = x;
     if (y < top) top = y;
     if (x >= right) right = x + 1;
@@ -158,7 +175,10 @@ function openedBox(page, bubble, point) {
   };
   const area = (box.right - box.left) * (box.bottom - box.top);
   const holdsPoint = point.x >= box.left - 1 && point.x <= box.right + 1 && point.y >= box.top - 1 && point.y <= box.bottom + 1;
-  return area >= MIN_OPENED_AREA && holdsPoint ? box : own;
+  if (!(area >= MIN_OPENED_AREA && holdsPoint)) return own;
+  // Read by placeSingle only: the body found is the bubble's only one
+  box.whole = reached >= core * WHOLE_CORE_SHARE;
+  return box;
 }
 
 // Walks the silhouette's edge, clockwise, along the pixel cracks
@@ -280,33 +300,38 @@ function smoothShape(shape, bubble) {
   return { w, h, filled: (x, y) => x >= 0 && y >= 0 && x < w && y < h && state[y * w + x] === 1 };
 }
 
-// The outline in the form Photoshop's work path has, in page pixels
-function outlinePath(page, bubble) {
+// The bubble's outline, [[x, y], ...] in page pixels: the silhouette traced
+// as Photoshop's wand and work path would (tolerance 2 smoothing, no opening)
+function outlinePolygon(page, bubble) {
   const contour = simplify(traceOutline(smoothShape(silhouette(page, bubble), bubble)), OUTLINE_TOLERANCE);
+  return contour.map((point) => [point[0] + bubble.left, point[1] + bubble.top]);
+}
+
+// The same outline in the form Photoshop's work path has
+function outlinePath(page, bubble, polygon = outlinePolygon(page, bubble)) {
   const coordinate = (point) => ({
-    horizontal: { _unit: "pixelsUnit", _value: point[0] + bubble.left },
-    vertical: { _unit: "pixelsUnit", _value: point[1] + bubble.top },
+    horizontal: { _unit: "pixelsUnit", _value: point[0] },
+    vertical: { _unit: "pixelsUnit", _value: point[1] },
   });
   return {
     pathContents: {
       pathComponents: [{
         subpathListKey: [{
           closedSubpath: true,
-          points: contour.map((point) => ({ anchor: coordinate(point), forward: coordinate(point), backward: coordinate(point) })),
+          points: polygon.map((point) => ({ anchor: coordinate(point), forward: coordinate(point), backward: coordinate(point) })),
         }],
       }],
     },
   };
 }
 
-// Several labels in one outline: TypeR's chambers, one box per point in order,
-// or null when the outline is a single bubble. Manga reads right to left.
-function chamberBoxes(page, bubble, points, resolution) {
-  const texts = points.map((point, index) => ({
-    id: index + 1,
-    index,
-    box: { left: point.x - 1, top: point.y - 1, right: point.x + 1, bottom: point.y + 1 },
-  }));
+const pointBox = (point) => ({ left: point.x - 1, top: point.y - 1, right: point.x + 1, bottom: point.y + 1 });
+
+// TypeR's chamber engine on the traced outline: one entry per point in order
+// ({ rect, centre, owned }, see planAlignment), [] when the outline is a
+// single bubble or the split is uncertain. Manga reads right to left.
+function chamberEntries(page, bubble, points, resolution, polygon) {
+  const texts = points.map((point, index) => ({ id: index + 1, index, box: pointBox(point) }));
   const plan = planAlignment({
     documentId: 1,
     width: page.width,
@@ -315,12 +340,78 @@ function chamberBoxes(page, bubble, points, resolution) {
     texts,
     bubbles: [{
       selectionBounds: { left: bubble.left, top: bubble.top, right: bubble.right, bottom: bubble.bottom },
-      rawPath: outlinePath(page, bubble),
+      rawPath: outlinePath(page, bubble, polygon),
       textIds: texts.map((text) => text.id),
     }],
-  }, "rtl");
-  if (plan.length !== points.length) return null;
-  return points.map((point, index) => plan.find((entry) => entry.id === index + 1).rect);
+  }, "rtl", { centres: true });
+  if (plan.length !== points.length) return [];
+  return points.map((point, index) => plan.find((entry) => entry.id === index + 1));
+}
+
+// The chamber's body, its middle moved to TypeR's point when there is one
+const withCentre = (rect, centre) => (centre ? Object.assign({}, rect, { xMid: centre.x, yMid: centre.y }) : rect);
+
+// Several labels in one outline: TypeR's chambers, one box per point in order,
+// or null when the outline is a single bubble. Which label goes to which
+// chamber is decided first (planAlignment, on the chambers' bodies); only then
+// does each chamber get its final middle.
+function chamberBoxes(page, bubble, points, resolution) {
+  const entries = chamberEntries(page, bubble, points, resolution);
+  if (!entries.length) return null;
+  return entries.map((entry) => withCentre(entry.rect, entry.centre));
+}
+
+// TypeR's point for a bubble holding one label, or null to keep `local`
+// (openedBox). A single bubble: the centroid of its tail-free body, when
+// Nondum's own opening also sees one body there. A connected bubble: the
+// 50/50 point of the chamber holding the label, when the label lies in that
+// chamber alone; a label on the neck, or a split TypeR is unsure of, keeps
+// the local body Nondum found around the label.
+function singleCentre(page, bubble, point, resolution, local) {
+  const polygon = outlinePolygon(page, bubble);
+  if (polygon.length < 3) return null;
+  const anchor = contains(polygon, point) ? point : { x: bubble.seedX + 0.5, y: bubble.seedY + 0.5 };
+  if (!contains(polygon, anchor)) return null;
+  const rawPath = outlinePath(page, bubble, polygon);
+  const input = {
+    documentId: 1,
+    width: page.width,
+    height: page.height,
+    resolution: resolution || 72,
+    source: "wand",
+    selectionBounds: { left: bubble.left, top: bubble.top, right: bubble.right, bottom: bubble.bottom },
+    rawPath,
+    fill: null,
+    direction: "rtl",
+  };
+  let plan;
+  try {
+    plan = buildBubblePlan(Object.assign({}, input, { click: anchor }), { subpaths: subpathsFromDescriptor(rawPath, input.resolution), click: anchor });
+  } catch (uncertain) {
+    // Typically a label right on a neck: which chamber is not known
+    return null;
+  }
+  if (!plan.connected) {
+    if (!local.whole) return null;
+    const centre = centredPoint(plan.layoutPolygon, plan.cleanPolygon, false);
+    const inLocal = centre && centre.x >= local.left - 1 && centre.x <= local.right + 1 && centre.y >= local.top - 1 && centre.y <= local.bottom + 1;
+    return inLocal ? centre : null;
+  }
+  const entry = chamberEntries(page, bubble, [anchor], resolution, polygon)[0];
+  return entry && entry.owned && entry.centre ? entry.centre : null;
+}
+
+// Where the one label of a bubble goes: openedBox, its middle moved to
+// TypeR's point when that point can be trusted
+function placeSingle(page, bubble, point, resolution) {
+  const local = openedBox(page, bubble, point);
+  let centre = null;
+  try {
+    centre = singleCentre(page, bubble, point, resolution, local);
+  } catch (unreadable) {
+    centre = null;
+  }
+  return withCentre(local, centre);
 }
 
 // For outlines TypeR's engine does not read as a double bubble, typically two
@@ -482,4 +573,4 @@ function cleanOutline(page, bubble, options = {}) {
   return { polygon, inset: tone.dark ? CLEAN_INSET_DARK : CLEAN_INSET_LIGHT, color: tone.color, box };
 }
 
-export { openedBox, outlinePath, chamberBoxes, splitBubble, placeShared, cleanOutline };
+export { openedBox, outlinePolygon, outlinePath, chamberBoxes, splitBubble, placeShared, placeSingle, cleanOutline };

@@ -12,7 +12,7 @@ const uxp = require("uxp");
 const files = require("./files");
 const photoshop = require("./photoshop");
 const { toLuma, createPage, findBubble } = require("../../app_src/labelplus/bubbleFinder");
-const { openedBox, placeShared, cleanOutline } = require("../../app_src/labelplus/bubbleShape");
+const { placeSingle, placeShared, cleanOutline } = require("../../app_src/labelplus/bubbleShape");
 const { labelPointOffset } = require("../../app_src/labelplus/importPlan");
 const { lookOnlyStyle, newLayerProps } = require("../../app_src/labelplus/stylePayload");
 
@@ -286,7 +286,8 @@ async function planPage(doc, texts, size) {
     if (planned.skip) issues.push({ code: planned.skip, index: bubble.first.index, text: bubble.first.text });
     else cleans.push(Object.assign(planned, { index: bubble.first.index }));
   });
-  // A chamber's middle is TypeR's, which is not always the middle of its box
+  // The middle is TypeR 3.0.5's centre (bubbleShape.js), which is not the
+  // middle of the box: the text's visible bounds are centred on it
   const rectOf = (box) => {
     const rect = host._rectFrom(box.left, box.top, box.right, box.bottom);
     if (isFinite(box.xMid) && isFinite(box.yMid)) {
@@ -295,15 +296,16 @@ async function planPage(doc, texts, size) {
     }
     return rect;
   };
+  const resolution = host._bubbleDocumentResolution();
   bubbles.forEach((bubble) => {
     if (!bubble.texts.length) return;
     if (bubble.texts.length === 1) {
-      placements[bubble.texts[0].id] = rectOf(openedBox(page, bubble.found, bubble.texts[0].point));
+      placements[bubble.texts[0].id] = rectOf(placeSingle(page, bubble.found, bubble.texts[0].point, resolution));
       return;
     }
     // Several labels in one outline: a double bubble, each text to its chamber.
     // The label points decide, not where the layers happen to sit.
-    const parts = placeShared(page, bubble.found, bubble.texts.map((text) => text.point), host._bubbleDocumentResolution());
+    const parts = placeShared(page, bubble.found, bubble.texts.map((text) => text.point), resolution);
     bubble.texts.forEach((text, order) => {
       if (parts) placements[text.id] = rectOf(parts[order]);
       else issues.push({ code: "sharedBubble", index: text.index, text: text.text });

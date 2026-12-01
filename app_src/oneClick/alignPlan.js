@@ -13,8 +13,13 @@
 // chamber's body (left, top, right, bottom, width, height, xMid, yMid). A
 // text left out keeps the classic Align: its bubble is single, a rectangle,
 // or the split is uncertain.
+// planAlignment(capture, direction, { centres: true }) also gives each entry
+// centre: TypeR 3.0.5's point for its chamber (centredPoint, null when it
+// cannot be trusted), computed after the texts are assigned, and owned: the
+// text's own centre lies in that chamber and in no other. rect and the
+// assignment are the same with or without the option.
 
-import { buildBubblePlan, isAxisRectangle, subpathsFromDescriptor } from "./bubblePlan";
+import { buildBubblePlan, centredPoint, isAxisRectangle, subpathsFromDescriptor } from "./bubblePlan";
 import { deriveDoubleSibling, deriveTriplePlans } from "./connected";
 import { clearGeometryCaches, contains } from "./geometry";
 
@@ -118,7 +123,7 @@ const rectOf = (selection) => ({
   yMid: selection.yMid,
 });
 
-export const planAlignment = (capture, direction) => {
+export const planAlignment = (capture, direction, options = {}) => {
   const placements = [];
   if (!capture || !Array.isArray(capture.texts) || !Array.isArray(capture.bubbles)) return placements;
   clearGeometryCaches();
@@ -153,7 +158,15 @@ export const planAlignment = (capture, direction) => {
     const assigned = assignChambers(texts, chambers, input.selectionBounds, direction);
     texts.forEach((text, i) => {
       placed[text.id] = true;
-      placements.push({ id: text.id, rect: rectOf(chambers[assigned[i]].selection) });
+      const chamber = chambers[assigned[i]];
+      const entry = { id: text.id, rect: rectOf(chamber.selection) };
+      if (options.centres) {
+        const point = centreOf(text.box);
+        const holders = chambers.filter((other) => contains(other.cleanPolygon, point));
+        entry.owned = holders.length === 1 && holders[0] === chamber;
+        entry.centre = centredPoint(chamber.layoutPolygon || chamber.cleanPolygon, chamber.cleanPolygon, true);
+      }
+      placements.push(entry);
     });
   });
   return placements;

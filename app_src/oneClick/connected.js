@@ -241,6 +241,9 @@ export const deriveTriplePlans = (input, plan, subpaths, options = {}) => {
         selectionBounds: { ...input.selectionBounds },
         outline: partition.polygon,
         cleanPolygon,
+        // TypeR 3.0.5 connected.js centres a triple's chamber on the polygon
+        // after its last cut: centredBody(cleanPolygon, cleanPolygon, true)
+        layoutPolygon: cleanPolygon,
         cleanupPolygon: built.cleanupPolygon ? applyConstraints(built.cleanupPolygon, leaf.constraints) : null,
         selection: { ...selection, bubbleKind: built.kind },
         necks: boundaries,
