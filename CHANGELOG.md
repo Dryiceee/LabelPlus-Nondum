@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 处理整章 and Align in the main panel centre each text on the point TypeR 3.0.5 uses. In a single bubble that is the centroid of the bubble without its tail, so a bump or a thick tail stub weighs by its area instead of pulling the middle of the box. In a chamber of a double or triple bubble it is halfway between that centroid and the middle of the chamber's box, which sets the text nearer the neck, as typesetters do. Which bubble and which chamber a text goes to is unchanged. A single text in a double bubble goes to the middle of its own chamber, never to the neck between the two. Where the point is uncertain (a label right on the neck, a shape read as two bubbles touching, bubbles split only by the fallback), the text lands where it did before. 生成 PSD still places the text on the label point.
+- SFX editor, free transform: drag anywhere outside the selected character's frame to turn it, with a curved arrow cursor for each quarter around the frame, as in Photoshop. Ctrl+drag inside the frame moves the character; Ctrl+click still takes it out of the selection.
+- SFX editor: rotation, size and the panel's fields use the middle of each character's frame, free transform included, as Photoshop does, instead of where the character was before the transform. Several selected characters turn about the box around their frames.
+
 ## 1.2.5
 
 - Style editor: a "Standard Vertical Roman Alignment" checkbox (Photoshop's 标准垂直罗马对齐方式), so Latin letters, digits and ?! stand upright in vertical text. New styles start with it on, whether made from scratch, from a layer, by FontScanR or from a tool preset. Existing styles keep what they had: open one and tick the box to change it.
