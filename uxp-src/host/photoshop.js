@@ -80,11 +80,11 @@ const isModalBusyError = (error) => /modal|busy/i.test(String((error && error.me
 
 // ExtendScript calls queue behind whatever Photoshop is doing; executeAsModal
 // refuses to start while another modal scope runs, so wait for it instead.
-async function modal(name, fn) {
+async function modal(name, fn, options) {
   const started = Date.now();
   for (;;) {
     try {
-      return await ps.core.executeAsModal((context) => fn(context), { commandName: name });
+      return await ps.core.executeAsModal((context) => fn(context), Object.assign({ commandName: name }, options));
     } catch (error) {
       if (!isModalBusyError(error) || Date.now() - started > MODAL_RETRY_MS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 50));

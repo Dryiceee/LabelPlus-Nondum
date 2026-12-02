@@ -22,6 +22,9 @@ LabelPlus-Nondum is built on the work of others:
 - **LabelPlus** (https://github.com/LabelPlus/LabelPlus) and its **PS-Script**
   (https://github.com/LabelPlus/PS-Script), under the GNU GPL version 2. The
   LabelPlus text format and the import workflow follow them.
+- **webgl-noise** (https://github.com/stegu/webgl-noise), by Stefan Gustavson
+  and Ashima Arts. The rough edges noise is a port of its classic noise, used
+  under the MIT license below.
 
 ## TypeR license (MIT)
 
@@ -46,6 +49,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## webgl-noise license (MIT)
+
+Copyright (C) 2011 by Ashima Arts (Simplex noise)
+Copyright (C) 2011-2016 by Stefan Gustavson (Classic noise and others)
+
+The permission notice and the disclaimer are those of the MIT license above.
 
 ## GNU General Public License, version 2
 

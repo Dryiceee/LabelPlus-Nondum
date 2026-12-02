@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rough edges (毛边), from the new button next to SFX: select text layers, shape layers (SFX or Photoshop's own) or smart objects (several are fine) and set one roughness for all of them, with a preview on the page, the original for comparison, and a 100% view. Noise (fractal by default, or turbulence), base period, strength and octaves are those of yuri-project.net's rough edges tool. Apply gives each layer its own smart object with a native Displace smart filter, in one undo step. Strength and grain are the same on a short word and a long sentence. Text and SFX stay editable inside the smart object, and the filter is applied again. Open the window again on those layers to change the settings: only the filter the plugin added is updated, the layer's other smart filters stay as they are. The displacement map is embedded, so the PSD renders again on another machine.
+
 ## 1.2.6
 
 - 处理整章 and Align in the main panel centre each text on the point TypeR 3.0.5 uses. In a single bubble that is the centroid of the bubble without its tail, so a bump or a thick tail stub weighs by its area instead of pulling the middle of the box. In a chamber of a double or triple bubble it is halfway between that centroid and the middle of the chamber's box, which sets the text nearer the neck, as typesetters do. Which bubble and which chamber a text goes to is unchanged. A single text in a double bubble goes to the middle of its own chamber, never to the neck between the two. Where the point is uncertain (a label right on the neck, a shape read as two bubbles touching, bubbles split only by the fallback), the text lands where it did before. 生成 PSD still places the text on the label point.

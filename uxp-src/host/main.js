@@ -14,6 +14,7 @@ const smartPaste = require("./smartPaste");
 const labelplus = require("./labelplus");
 const sfx = require("./sfx");
 const ruby = require("./ruby");
+const rough = require("./rough");
 const files = require("./files");
 const keyboard = require("./keyboard");
 const keysHelper = require("./keysHelper");
@@ -453,6 +454,8 @@ const requests = {
   sfxOpen: () => sfx.methods.sfxOpen(),
   // Ruby (行间注) editor (uxp-src/host/ruby.js): a modal window as well
   rubyOpen: () => ruby.methods.rubyOpen(),
+  // Rough edges (uxp-src/host/rough.js): a modal window as well
+  roughOpen: () => rough.methods.roughOpen(),
 };
 Object.assign(requests, services.requests);
 const modalWindowOptions = {
@@ -463,6 +466,7 @@ const modalWindowOptions = {
 };
 sfx.setup(modalWindowOptions);
 ruby.setup(modalWindowOptions);
+rough.setup(modalWindowOptions);
 
 // Panel requests in the crash trace: evalScript has its own lines, and the
 // storage writes and log lines say nothing about Photoshop
@@ -715,7 +719,7 @@ async function startOnce() {
 const devResultListeners = [];
 if (typeof TYPER_DEV !== "undefined" && TYPER_DEV) {
   require("./devChannel").start(post, (listener) => devResultListeners.push(listener));
-  globalThis.__typer = { photoshop, sfx, ruby, files, keyboard, services, methods, requests, post, mirror, getMirror: () => mirrorFiles, getHostEnvironment, onThemeChanged };
+  globalThis.__typer = { photoshop, sfx, ruby, rough, files, keyboard, services, methods, requests, post, mirror, getMirror: () => mirrorFiles, getHostEnvironment, onThemeChanged };
 }
 
 

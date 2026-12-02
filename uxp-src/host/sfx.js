@@ -995,6 +995,6 @@ async function sfxOpen() {
 module.exports = {
   setup,
   methods: { sfxOpen },
-  // development builds and tests (scripts/sfxLiveCheck.js)
-  _internals: { opacityPercent, startSession, startGroup, applySession, applyGroup, editorInit, addGlyphs, readPayloadText, readLayerXmp, readDocumentXmp, readVectorMask, readWorkPath, layerBounds, capturePreview, fillColor },
+  // development builds and tests (scripts/sfxLiveCheck.js), and rough.js
+  _internals: { findLayer, selectedLayerIds, selectLayers, inHistory, writePayloadText, clearDocumentPayload, opacityPercent, startSession, startGroup, applySession, applyGroup, editorInit, addGlyphs, readPayloadText, readLayerXmp, readDocumentXmp, readVectorMask, readWorkPath, layerBounds, capturePreview, fillColor },
 };

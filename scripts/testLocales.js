@@ -32,7 +32,7 @@ const readLocale = (relativePath) => {
 
 const defaultLocale = readLocale("locale/messages.properties");
 const defaultKeys = defaultLocale.keys;
-// Simplified Chinese is complete. The LabelPlus window, the page bar and the SFX editor are
+// Simplified Chinese is complete. The LabelPlus window, the page bar, the SFX editor and the rough edges window are
 // only translated into it: a key another locale lacks falls back to the
 // English text.
 const PARTIAL_LOCALES = [];
@@ -41,7 +41,7 @@ const PAGE_BAR_KEYS = [
   "settingsShortcutGroupPages", "settingsGroupPages", "settingsPageOpenAfterImport", "settingsPageOpenAfterImportHint",
   "settingsPageMaxOpen", "settingsPageMaxOpenHint",
 ];
-const isOptionalKey = (localeName, key) => PARTIAL_LOCALES.includes(localeName) || /^(lp|pageNav|sfx|ruby)[A-Z]/.test(key) || PAGE_BAR_KEYS.includes(key);
+const isOptionalKey = (localeName, key) => PARTIAL_LOCALES.includes(localeName) || /^(lp|pageNav|sfx|ruby|rough)[A-Z]/.test(key) || PAGE_BAR_KEYS.includes(key);
 const localeNames = fs.readdirSync(path.resolve(rootDir, "locale"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)

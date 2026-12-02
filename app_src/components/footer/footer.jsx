@@ -10,6 +10,8 @@ import Notice from "../notice/notice";
 import { isFooterModeVisible, isWindowTooShortForTextShapeR, withProductLayout } from "../../uiLayout";
 import { toggleTextShapeR } from "../../shortcutCommands";
 import { isSfxAvailable, openSfxEditor } from "../../sfx/openSfx";
+import { isRoughAvailable, openRoughEditor } from "../../rough/openRough";
+import RoughIcon from "../../rough/RoughIcon";
 import { isRubyAvailable, openRubyEditor } from "../../ruby/openRuby";
 import RubyIcon from "../../ruby/RubyIcon";
 
@@ -217,6 +219,12 @@ const AppFooter = React.memo(function AppFooter() {
         {isSfxAvailable() && (
         <button type="button" className="footer-icon-button" data-tour="sfx" title={locale.sfxButtonTitle || "SFX editor"} aria-label={locale.sfxButtonTitle || "SFX editor"} onClick={openSfxEditor}>
           <FiZap size={14} />
+        </button>
+        )}
+        {/* Rough edges (毛边): a Photoshop dialog, UXP only (uxp-src/host/rough.js) */}
+        {isRoughAvailable() && (
+        <button type="button" className="footer-icon-button" data-tour="rough" title={locale.roughButtonTitle || "Rough edges"} aria-label={locale.roughButtonTitle || "Rough edges"} onClick={openRoughEditor}>
+          <RoughIcon size={14} />
         </button>
         )}
         {/* Ruby (行间注) editor: a Photoshop dialog, UXP only (uxp-src/host/ruby.js) */}
