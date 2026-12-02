@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Installer: where Creative Cloud is installed, its plugin installer now installs LabelPlus-Nondum, and the result is checked. Until now only Photoshop's plugin list had the new version, and Creative Cloud rewrites that list from its own record when it installs another plugin (TypeR, for example): LabelPlus-Nondum then went back to an older version or disappeared. When Creative Cloud does not take the installation, the plugin is installed as before and the installer says so.
+- Update from the panel: it really goes through Creative Cloud now. Creative Cloud's installer ignored the command the update gave it and still answered with success, so every update on Windows was installed by hand and Creative Cloud kept its old version on record. A copy it installs under Program Files is accepted as well. As before, the new version loads at Photoshop's next start. The update to this version still runs the old code: install this one with the installer (one command, or install_win.cmd) to put Creative Cloud's record right.
+- Installer: it no longer stops with "Unsupported registered TypeR path" when Creative Cloud registered an earlier copy under Program Files.
+
 ## 1.2.7
 
 - Rough edges (毛边), from the new button next to SFX: select text layers, shape layers (SFX or Photoshop's own) or smart objects (several are fine) and set one roughness for all of them, with a preview on the page, the original for comparison, and a 100% view. Noise (fractal by default, or turbulence), base period, strength and octaves are those of yuri-project.net's rough edges tool. Apply gives each layer its own smart object with a native Displace smart filter, in one undo step. Strength and grain are the same on a short word and a long sentence. Text and SFX stay editable inside the smart object, and the filter is applied again. Open the window again on those layers to change the settings: only the filter the plugin added is updated, the layer's other smart filters stay as they are. The displacement map is embedded, so the PSD renders again on another machine.

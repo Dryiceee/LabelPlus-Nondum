@@ -424,9 +424,9 @@ async function runUpdateInstallation(base64, expectedVersion, options) {
   const bytes = base64ToBytes(base64);
   const manifest = validatePackage(bytes, expectedVersion, PLUGIN_ID);
   const installer = upiaPath();
-  // Through Creative Cloud's plugin installer, Photoshop swaps the plugin at
-  // once and this call never returns (app_src/uxpUpdateScript.js). It returns
-  // when the new version waits for Photoshop's next start. Without the
+  // Through Creative Cloud's plugin installer (app_src/uxpUpdateScript.js), the
+  // new version waits for Photoshop's next start. This call never returns where
+  // the plugin is swapped at once (macOS). Without the
   // installer, or when it fails, the package is installed by hand, which needs
   // that restart too.
   const hasInstaller = !options.forceManual && await files.exists(installer);

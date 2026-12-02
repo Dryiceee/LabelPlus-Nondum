@@ -57,7 +57,7 @@ assert.deepStrictEqual(archived.match(/^\s*"([^"/]+\.(?:cmd|command|sh|ps1))":/g
 const winBytes = fs.readFileSync(path.join(root, 'installer', 'install.ps1'));
 assert.deepStrictEqual([...winBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'Windows PowerShell 5.1 misreads accents without a byte order mark');
 const winText = winBytes.toString('utf8');
-for (const name of ['title', 'uxp_name', 'legacy_name', 'recommended', 'keys', 'cancelled', 'ps_found', 'ps_none', 'uxp_too_old', 'status_update', 'status_current', 'status_newer', 'choose_update', 'updated']) {
+for (const name of ['title', 'uxp_name', 'legacy_name', 'recommended', 'keys', 'cancelled', 'ps_found', 'ps_none', 'uxp_too_old', 'status_update', 'status_current', 'status_newer', 'choose_update', 'updated', 'uxp_unrecorded']) {
   assert.strictEqual(winText.split(`$msg_${name} = `).length - 1, 5, name);
 }
 assert.ok(/^[\x00-\x7f]*$/.test(fs.readFileSync(path.join(root, 'get.ps1'), 'utf8')), 'get.ps1 stays ASCII');

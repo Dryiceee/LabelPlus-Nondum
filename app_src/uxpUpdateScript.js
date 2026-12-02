@@ -1,8 +1,15 @@
-// Updating the UXP plugin without restarting Photoshop. Creative Cloud's plugin
-// installer (UPIA) only loads a newer version at Photoshop's next start, unless
-// the plugin is removed first: then Photoshop stops the old code and runs the
-// new one within a second. Removing the plugin also stops the code driving the
-// update, so a script started beforehand does the work.
+// Updating the UXP plugin through Creative Cloud's plugin installer (UPIA), so
+// that its own record has the version: it rewrites PS.json from that record
+// whenever it installs or removes a plugin. A script started beforehand does the
+// work, because Photoshop may stop the code driving the update.
+//
+// Windows: UPIA takes /install, and ignores --install with a success code. The
+// plugin is not removed first (Photoshop holds its keyboard addon): the new
+// version is loaded at Photoshop's next start.
+//
+// macOS: UPIA only loads a newer version at Photoshop's next start, unless the
+// plugin is removed first: then Photoshop stops the old code and runs the new
+// one within a second.
 //
 // The script reports only when the plugin is still running to read it: "restart"
 // (the removal did not happen, the new version is loaded at the next start) or
@@ -67,11 +74,16 @@ const windowsRemovedCheck = [
 const windowsInstalledCheck = [
   "$ErrorActionPreference='Stop'; try {",
   "$source=Join-Path $env:HERE ('fallback\\'+$env:TYPER_UPDATE_PLUGIN);",
-  "$target=Join-Path $env:APPDATA ('Adobe\\UXP\\Plugins\\External\\'+$env:TYPER_UPDATE_PLUGIN);",
   "$manifest=[IO.File]::ReadAllText((Join-Path $source 'manifest.json'))|ConvertFrom-Json;",
   "$registry=[IO.File]::ReadAllText((Join-Path $env:APPDATA 'Adobe\\UXP\\PluginsInfo\\v1\\PS.json'))|ConvertFrom-Json;",
-  "$entry=@($registry.plugins|Where-Object {$_.pluginId -eq $manifest.id -and $_.versionString -eq $manifest.version -and $_.status -eq 'enabled' -and $_.type -eq 'uxp' -and $_.path -ceq ('$localPlugins\\External\\'+$env:TYPER_UPDATE_PLUGIN)});",
+  "$entry=@($registry.plugins|Where-Object {$_.pluginId -eq $manifest.id -and $_.versionString -eq $manifest.version -and $_.status -eq 'enabled' -and $_.type -eq 'uxp'});",
   "if($entry.Count -ne 1){throw 'Updated plugin is not registered'};",
+  // Creative Cloud installs for the user, or under Program Files in a folder
+  // named after the user. Photoshop does not resolve forward slashes here.
+  "$path=[string]$entry[0].path; $suffix='\\External\\'+$env:TYPER_UPDATE_PLUGIN;",
+  "if($path -ceq ('$localPlugins'+$suffix)){$target=Join-Path $env:APPDATA ('Adobe\\UXP\\Plugins'+$suffix)}",
+  "elseif($path -cmatch ('^\\$systemPlugins\\\\[^\\\\/]+'+[regex]::Escape($suffix)+'$') -and $path -notmatch '\\.\\.\\\\'){$target=Join-Path $env:CommonProgramW6432 ('Adobe\\UXP\\Plugins'+$path.Substring('$systemPlugins'.Length))}",
+  "else{throw 'Updated plugin is registered in an unknown folder'};",
   "$expected=@(Get-ChildItem -LiteralPath $source -File -Recurse);",
   "if(@(Get-ChildItem -LiteralPath $target -File -Recurse).Count -ne $expected.Count){throw 'Incomplete installed plugin'};",
   // Enumerated FullName may expand an 8.3 parent path (RUNNER~1). Compare by
@@ -83,29 +95,27 @@ const windowsInstalledCheck = [
   "} catch {Write-Output $_.Exception.Message; exit 1}",
 ].join(" ");
 
-export const buildWindowsUpdateScript = ({ upia, pluginName, pluginFolder }) => [
+export const buildWindowsUpdateScript = ({ upia, pluginFolder }) => [
   "@echo off",
   "setlocal",
   'set "HERE=%~dp0"',
   'set "UPIA=' + upia + '"',
   'set "TYPER_UPDATE_PLUGIN=' + pluginFolder + '"',
   'echo started> "%HERE%' + UPDATE_STARTED + '"',
-  'call "%UPIA%" --remove "' + pluginName + '" > "%HERE%remove.log" 2>&1',
-  "if errorlevel 1 goto not_removed",
-  'findstr /I "fail" "%HERE%remove.log" >nul',
-  "if not errorlevel 1 goto not_removed",
-  "call :removed",
-  "if errorlevel 1 goto not_removed",
   "set ATTEMPT=0",
   ":install",
   "set /A ATTEMPT+=1",
-  'call "%UPIA%" --install "%HERE%' + UPDATE_PACKAGE + '" > "%HERE%install.log" 2>&1',
+  'call "%UPIA%" /install "%HERE%' + UPDATE_PACKAGE + '" > "%HERE%install.log" 2>&1',
   "if errorlevel 1 goto install_failed",
   'findstr /I "fail" "%HERE%install.log" >nul',
   "if not errorlevel 1 goto install_failed",
   "call :verify",
-  "if not errorlevel 1 goto end",
+  "if not errorlevel 1 goto restart",
   ":install_failed",
+  // The plugin is still registered: its own code reads the status and installs
+  // the package by hand. Otherwise nothing is left to do it but this script.
+  "call :removed",
+  "if errorlevel 1 goto report_failed",
   "if %ATTEMPT% GEQ " + INSTALL_ATTEMPTS + " goto fallback",
   // timeout refuses to run without a console
   "ping -n 3 127.0.0.1 >nul",
@@ -117,15 +127,7 @@ export const buildWindowsUpdateScript = ({ upia, pluginName, pluginFolder }) => 
   "if errorlevel 1 goto report_failed",
   "call :verify",
   "if errorlevel 1 goto report_failed",
-  "echo " + UPDATE_STATUS_RESTART + '> "%HERE%' + UPDATE_STATUS + '"',
-  "goto end",
-  ":not_removed",
-  'call "%UPIA%" --install "%HERE%' + UPDATE_PACKAGE + '" > "%HERE%install.log" 2>&1',
-  "if errorlevel 1 goto report_failed",
-  'findstr /I "fail" "%HERE%install.log" >nul',
-  "if not errorlevel 1 goto report_failed",
-  "call :verify",
-  "if errorlevel 1 goto report_failed",
+  ":restart",
   "echo " + UPDATE_STATUS_RESTART + '> "%HERE%' + UPDATE_STATUS + '"',
   "goto end",
   ":report_failed",

@@ -11,6 +11,7 @@ module.exports = (script, options) => {
     const appData = path.join(dir, "roaming");
     const plugins = path.join(appData, "Adobe", "UXP", "Plugins", "External");
     const registry = path.join(appData, "Adobe", "UXP", "PluginsInfo", "v1", "PS.json");
+    const common = path.join(dir, "common");
     const work = path.join(dir, "update");
     const payload = path.join(work, "fallback", options.pluginFolder);
     const oldFolder = path.join(plugins, "com.dryiceee.labelplus-nondum_3.0.0");
@@ -51,11 +52,15 @@ module.exports = (script, options) => {
       }
       if (answer.installs) {
         const fallback = path.join(dir, 'update/fallback');
-        const target = path.join(plugins, 'com.dryiceee.labelplus-nondum_3.0.1');
+        const system = path.join(process.env.CommonProgramW6432, 'Adobe/UXP/Plugins/user/External');
+        if (!path.resolve(system).startsWith(path.resolve(dir) + path.sep)) throw new Error('Unsafe fixture common files');
+        const target = path.join(answer.system ? system : plugins, 'com.dryiceee.labelplus-nondum_3.0.1');
         fs.mkdirSync(target, { recursive: true });
         for (const name of ['manifest.json', 'host.js']) fs.copyFileSync(path.join(fallback, 'com.dryiceee.labelplus-nondum_3.0.1', name), path.join(target, name));
         const data = JSON.parse(fs.readFileSync(path.join(fallback, 'PS.json')));
         if (answer.badPath) data.plugins[1].path = '$localPlugins/External/com.dryiceee.labelplus-nondum_3.0.1';
+        if (answer.system) data.plugins[1].path = '$systemPlugins\\\\user\\\\External\\\\com.dryiceee.labelplus-nondum_3.0.1';
+        if (answer.unknown) data.plugins[1].path = '$systemPlugins\\\\..\\\\External\\\\com.dryiceee.labelplus-nondum_3.0.1';
         fs.writeFileSync(registry, JSON.stringify(data));
         if (answer.corrupt) fs.writeFileSync(path.join(target, 'host.js'), 'wrong code');
         if (answer.extraFile) fs.writeFileSync(path.join(target, 'stale.js'), 'stale');
@@ -74,7 +79,7 @@ module.exports = (script, options) => {
       : "& $env:TYPER_TEST_SCRIPT; exit $LASTEXITCODE";
     childProcess.execFileSync("powershell.exe", ["-NoProfile", "-Command", launch], {
       encoding: "utf8", timeout: 60000, windowsHide: true,
-      env: { ...process.env, APPDATA: appData, TYPER_TEST_CASE: dir, TYPER_TEST_UPIA: upia,
+      env: { ...process.env, APPDATA: appData, CommonProgramW6432: common, TYPER_TEST_CASE: dir, TYPER_TEST_UPIA: upia,
         TYPER_TEST_NODE: process.execPath, TYPER_TEST_FAKE_JS: fake, TYPER_TEST_SCRIPT: batch },
     });
     const status = path.join(work, script.UPDATE_STATUS);
@@ -89,33 +94,45 @@ module.exports = (script, options) => {
     };
   };
   try {
-    // Actual Windows regression: silent exit 0 did not remove or install.
-    let result = run([{}, {}]);
-    assert.deepStrictEqual(result.calls, ["--remove", "--install"]);
+    // Actual Windows regression: --install was ignored with a silent exit 0.
+    // An installer that does nothing leaves the running plugin as it is.
+    let result = run([{}]);
+    assert.deepStrictEqual(result.calls, ["/install"], "the plugin is not removed, and Windows takes a slash");
     assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED);
     assert.strictEqual(result.registry, result.before);
     assert.strictEqual(result.code, null);
-    result = run([{ output: "Removal Successful" }, { output: "Installation Successful" }]);
+    result = run([{ output: "Installation Successful" }]);
     assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "success text alone proves nothing");
-    result = run([{}, { installs: true }]);
-    assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART, "verified silent installation needs a restart if the old plugin was not removed: " + JSON.stringify(result));
+    result = run([{ installs: true }]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART, "a verified silent installation waits for a restart: " + JSON.stringify(result));
     assert.strictEqual(result.registry, result.after);
-    result = run([{}, { installs: true }], true);
+    assert.strictEqual(result.code, "new code");
+    result = run([{ installs: true }], true);
     assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART, "8.3 paths must verify the same installed files: " + JSON.stringify(result));
+    // Creative Cloud's copy under Program Files, as found on a user's computer
+    result = run([{ installs: true, system: true }]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART, "a copy under Program Files is an installation: " + JSON.stringify(result));
+    assert.strictEqual(result.code, null, "nothing is installed a second time by hand");
+    result = run([{ installs: true, system: true, corrupt: true }]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "its files are verified too");
+    result = run([{ installs: true, unknown: true }]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "no path outside the plugin folders");
+    // The old version gone without a new one: the plugin must not stay gone
+    result = run([{ removes: true, exit: 1 }, { installs: true }]);
+    assert.deepStrictEqual(result.calls, ["/install", "/install"]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART);
     assert.strictEqual(result.code, "new code");
-    result = run([{ removes: true }, { installs: true }]);
-    assert.strictEqual(result.status, null, "a verified swap lets Photoshop reload the plugin");
-    assert.strictEqual(result.code, "new code");
-    result = run([{ removes: true }, {}, {}, {}]);
+    result = run([{ removes: true }, {}, {}]);
+    assert.deepStrictEqual(result.calls, ["/install", "/install", "/install"]);
     assert.strictEqual(result.status, script.UPDATE_STATUS_RESTART, "after removal, repeated no-ops must install the prepared fallback");
     assert.strictEqual(result.registry, result.after);
     assert.strictEqual(result.code, "new code");
-    result = run([{}, { installs: true, badPath: true }]);
+    result = run([{ installs: true, badPath: true }]);
     assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "the Windows-unloadable registration is rejected");
-    result = run([{}, { installs: true, corrupt: true }]);
+    result = run([{ installs: true, corrupt: true }]);
     assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "the installed version alone does not verify its files");
-    result = run([{ removes: true }, { installs: true, extraFile: true }, {}, {}]);
-    assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "a fallback with stale files must not report success");
+    result = run([{ installs: true, extraFile: true }]);
+    assert.strictEqual(result.status, script.UPDATE_STATUS_FAILED, "stale files must not report success");
   } finally {
     const resolved = path.resolve(root);
     if (path.dirname(resolved) !== path.resolve(os.tmpdir()) || !path.basename(resolved).startsWith("typer update é-")) throw new Error("Unsafe fixture cleanup");

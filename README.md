@@ -37,7 +37,7 @@ LabelPlus-Nondum 是一个 Photoshop 插件（UXP），用来把 LabelPlus 翻�
 irm https://raw.githubusercontent.com/Dryiceee/LabelPlus-Nondum/main/get.ps1 | iex
 ```
 
-脚本会下载最新版，校验后直接装进 Photoshop 的插件文件夹，不需要 Creative Cloud。装好后在“增效工具 > LabelPlus-Nondum”打开面板。
+脚本会下载最新版，校验后安装。电脑上有 Creative Cloud 时由它安装，这样以后用它装别的插件（例如 TypeR）时，不会把 LabelPlus-Nondum 退回旧版；没有 Creative Cloud、或它安装失败时，直接装进 Photoshop 的插件文件夹。装好后在“增效工具 > LabelPlus-Nondum”打开面板。
 
 <details>
 <summary><strong>离线安装包</strong></summary>

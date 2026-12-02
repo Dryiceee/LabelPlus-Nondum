@@ -1,7 +1,9 @@
 ﻿# install.ps1 [-Uxp | -Legacy] [-Silent] [LabelPlus-Nondum-win.ccx]
 # LabelPlus-Nondum's installer (Windows only), from TypeR's. install_win.cmd and get.ps1 pass
-# -Uxp: the plugin is copied into Photoshop's UXP plugins and registered, so
-# Creative Cloud is not needed. TypeR's Legacy (CEP) path is kept for its tests.
+# -Uxp: Creative Cloud's plugin installer installs the plugin when there is one,
+# so that its own record has it. Without it, or when it fails, the plugin is
+# copied into Photoshop's UXP plugins and registered: Creative Cloud is not
+# needed. TypeR's Legacy (CEP) path is kept for its tests.
 param([switch]$Silent, [switch]$Uxp, [switch]$Legacy, [Parameter(Position = 0)][string]$Package, [string[]]$PhotoshopPath)
 $ErrorActionPreference = "Stop"
 
@@ -68,6 +70,7 @@ $msg_status_newer = "Installed version: {old}, newer than this archive ({new})"
 $msg_choose_update = "Which version of LabelPlus-Nondum do you want to update or install?"
 $msg_updated = "LabelPlus-Nondum was updated: {old} → {new}"
 $msg_uxp_failed = "Installation failed. See the error above; no success was confirmed."
+$msg_uxp_unrecorded = "Creative Cloud did not record this installation: if installing or removing a plugin there later brings back an older LabelPlus-Nondum or removes it, run this installer again."
 
 if ($Lang -eq "fr") {
     $msg_close    = "Photoshop est ouvert : fermez-le d'abord."
@@ -103,6 +106,7 @@ if ($Lang -eq "fr") {
     $msg_choose_update = "Quelle version de LabelPlus-Nondum voulez-vous mettre à jour ou installer ?"
     $msg_updated = "LabelPlus-Nondum a été mis à jour : {old} → {new}"
     $msg_uxp_failed = "L'installation a échoué. Consultez l'erreur ci-dessus ; aucun succès n'a été confirmé."
+    $msg_uxp_unrecorded = "Creative Cloud n'a pas enregistré cette installation : si l'ajout ou le retrait d'un plugin y ramène une ancienne version de LabelPlus-Nondum ou le supprime, relancez cet installateur."
 }
 elseif ($Lang -eq "es") {
     $msg_close    = "Photoshop está abierto: ciérralo primero."
@@ -138,6 +142,7 @@ elseif ($Lang -eq "es") {
     $msg_choose_update = "¿Qué versión de LabelPlus-Nondum quieres actualizar o instalar?"
     $msg_updated = "LabelPlus-Nondum se ha actualizado: {old} → {new}"
     $msg_uxp_failed = "La instalación falló. Consulta el error anterior."
+    $msg_uxp_unrecorded = "Creative Cloud no registró esta instalación: si al instalar o quitar un plugin allí vuelve una versión anterior de LabelPlus-Nondum o desaparece, ejecuta de nuevo este instalador."
 }
 elseif ($Lang -eq "pt") {
     $msg_close    = "O Photoshop está aberto: feche-o primeiro."
@@ -173,6 +178,7 @@ elseif ($Lang -eq "pt") {
     $msg_choose_update = "Qual versão do LabelPlus-Nondum você quer atualizar ou instalar?"
     $msg_updated = "O LabelPlus-Nondum foi atualizado: {old} → {new}"
     $msg_uxp_failed = "A instalação falhou. Consulte o erro acima."
+    $msg_uxp_unrecorded = "O Creative Cloud não registrou esta instalação: se instalar ou remover um plug-in nele trouxer de volta uma versão antiga do LabelPlus-Nondum ou o remover, execute este instalador novamente."
 }
 elseif ($Lang -eq "zh") {
     $msg_close    = "Photoshop 正在运行，请先关闭它。"
@@ -208,6 +214,7 @@ elseif ($Lang -eq "zh") {
     $msg_choose_update = "要更新或安装哪个版本？"
     $msg_updated = "LabelPlus-Nondum 已更新：{old} → {new}"
     $msg_uxp_failed = "安装失败，请查看上面的错误信息。"
+    $msg_uxp_unrecorded = "Creative Cloud 没有记录这次安装：以后用它安装或卸载别的插件时，如果 LabelPlus-Nondum 变回旧版或消失了，请重新运行这个安装程序。"
 }
 
 # Whether the console can draw: colors and the arrow menu need a real one
@@ -429,6 +436,9 @@ $CepTarget = if ($env:TYPER_INSTALL_TARGET) { $env:TYPER_INSTALL_TARGET } else {
 $UxpRoot = if ($env:TYPER_UXP_ROOT) { $env:TYPER_UXP_ROOT } else { Join-Path $env:APPDATA 'Adobe\UXP' }
 $UxpPlugins = Join-Path $UxpRoot 'Plugins\External'
 $UxpRegistry = Join-Path $UxpRoot 'PluginsInfo\v1\PS.json'
+# The 64-bit Common Files; $systemPlugins in PS.json is its Adobe\UXP\Plugins
+$CommonFiles = if ($env:CommonProgramW6432) { $env:CommonProgramW6432 } else { $env:CommonProgramFiles }
+$SystemPlugins = Join-Path $CommonFiles 'Adobe\UXP\Plugins'
 
 # PS.json with the plugin added, other plugins kept; an unreadable PS.json is
 # an error. Written by hand: ConvertTo-Json of Windows PowerShell 5.1 can turn
@@ -713,6 +723,9 @@ function Install-TypeRPluginManually([string]$PackagePath) {
                 if ($Plugin.pluginId -eq $Payload.Manifest.id) {
                     $Registered = $true
                     $Relative = ([string]$Plugin.path).Replace('\', '/')
+                    # Creative Cloud's copy under Program Files: only its
+                    # registration is replaced, its files are left alone.
+                    if ($Relative.StartsWith('$systemPlugins/')) { continue }
                     if (-not $Relative.StartsWith('$localPlugins/External/')) { throw "Unsupported registered TypeR path: $Relative" }
                     $RegisteredPath = Assert-TypeRSafePath (Join-Path (Split-Path -Parent $UxpPlugins) $Relative.Substring('$localPlugins/'.Length))
                     if (-not $RegisteredPath.StartsWith($UxpPlugins.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe registered TypeR path: $Relative" }
@@ -795,6 +808,94 @@ function Install-TypeRPluginManually([string]$PackagePath) {
             if (Test-Path -LiteralPath $Extracted) { Remove-TypeRDirectory $Extracted $Control }
         } finally { if ($Lock) { $Lock.Dispose() } }
     }
+}
+
+# Creative Cloud rewrites PS.json from its own record whenever it installs or
+# removes a plugin: a plugin registered by this script alone is then dropped, or
+# goes back to the version Creative Cloud last installed. So it installs first.
+$UpiaTimeoutMs = 180000
+function Get-TypeRUpiaPath {
+    # A test's own plugin folder never involves the real Creative Cloud
+    if ($env:TYPER_UXP_ROOT) { return $null }
+    $File = Join-Path $CommonFiles 'Adobe\Adobe Desktop Common\RemoteComponents\UPI\UnifiedPluginInstallerAgent\UnifiedPluginInstallerAgent.exe'
+    if (Test-Path -LiteralPath $File -PathType Leaf) { return $File }
+    return $null
+}
+
+# Returns what it printed. Its exit code is not used: it can report success
+# without installing anything.
+function Invoke-TypeRUpia([string]$Upia, [string]$Arguments) {
+    $Info = New-Object Diagnostics.ProcessStartInfo $Upia, $Arguments
+    $Info.UseShellExecute = $false
+    $Info.CreateNoWindow = $true
+    $Info.RedirectStandardOutput = $true
+    $Info.RedirectStandardError = $true
+    $Process = [Diagnostics.Process]::Start($Info)
+    try {
+        $Output = $Process.StandardOutput.ReadToEndAsync()
+        $null = $Process.StandardError.ReadToEndAsync()
+        if (-not $Process.WaitForExit($UpiaTimeoutMs)) {
+            $Process.Kill()
+            throw "Creative Cloud's plugin installer did not answer."
+        }
+        if ($Output.Wait(5000)) { return $Output.Result }
+        return ''
+    } finally { $Process.Dispose() }
+}
+
+# The folder PS.json registers for this version, or $null
+function Get-TypeRRegisteredFolder($Manifest) {
+    if (-not (Test-Path -LiteralPath $UxpRegistry -PathType Leaf)) { return $null }
+    $Registry = [IO.File]::ReadAllText($UxpRegistry) | ConvertFrom-Json
+    $Entries = @($Registry.plugins | Where-Object { $_.pluginId -eq $Manifest.id })
+    if ($Entries.Count -ne 1 -or $Entries[0].versionString -ne $Manifest.version -or $Entries[0].status -ne 'enabled') { return $null }
+    $Relative = ([string]$Entries[0].path).Replace('/', '\')
+    if ($Relative.StartsWith('$localPlugins\')) { return Join-Path (Split-Path -Parent $UxpPlugins) $Relative.Substring('$localPlugins\'.Length) }
+    if ($Relative.StartsWith('$systemPlugins\')) { return Join-Path $SystemPlugins $Relative.Substring('$systemPlugins\'.Length) }
+    return $null
+}
+
+# $true only when Creative Cloud's record, PS.json and the files all have this
+# version. Anything else is left to Install-TypeRPluginManually.
+function Install-TypeRPluginWithCreativeCloud([string]$Upia, [string]$PackagePath) {
+    Assert-TypeRPhotoshopClosed
+    $Control = Assert-TypeRSafePath (Join-Path $UxpRoot '.typer-installer')
+    # An interrupted installation is recovered by the manual one
+    if (Test-Path -LiteralPath (Join-Path $Control 'pending.json')) { return $false }
+    $Photoshops = @(Get-TypeRPhotoshops)
+    foreach ($Photoshop in $Photoshops) {
+        # A copy in Photoshop's own Plug-ins folder would be loaded as well
+        if ($Photoshop.Path -and @(Get-TypeRPluginDirectories (Join-Path $Photoshop.Path 'Plug-ins') 2).Count) { return $false }
+    }
+    $Extracted = Join-Path $Control ('package-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $Control -Force
+    try {
+        $Payload = Expand-TypeRPackage $PackagePath $Extracted
+        $Minimum = ConvertTo-TypeRVersion $Payload.Manifest.host.minVersion
+        if (-not @($Photoshops | Where-Object { $_.Version -and (ConvertTo-TypeRVersion $_.Version) -ge $Minimum }).Count) { return $false }
+        $null = Invoke-TypeRUpia $Upia ('/install "' + $PackagePath + '"')
+        $Listed = [string](Invoke-TypeRUpia $Upia '/list all')
+        $Line = '(?m)^\s*Enabled\s+' + [regex]::Escape([string]$Payload.Manifest.name) + '\s+' + [regex]::Escape([string]$Payload.Manifest.version) + '\s*$'
+        if ($Listed -notmatch $Line) { return $false }
+        $Folder = Get-TypeRRegisteredFolder $Payload.Manifest
+        if (-not $Folder) { return $false }
+        Assert-TypeRInstalledFiles $Folder $Payload.Inventory
+        Write-Host "  $($Payload.Manifest.name) $($Payload.Manifest.version): $Folder"
+        return $true
+    } catch {
+        Write-Verbose $_.Exception.Message
+        return $false
+    } finally {
+        if (Test-Path -LiteralPath $Extracted) { Remove-TypeRDirectory $Extracted $Control }
+    }
+}
+
+# $false when Creative Cloud is there but did not record the installation
+function Install-TypeRPlugin([string]$PackagePath) {
+    $Upia = Get-TypeRUpiaPath
+    if ($Upia -and (Install-TypeRPluginWithCreativeCloud $Upia $PackagePath)) { return $true }
+    $null = Install-TypeRPluginManually $PackagePath
+    return -not $Upia
 }
 
 # A Legacy panel still installed is called "TypeR (old)" in Photoshop from its
@@ -916,8 +1017,8 @@ if ($Fancy) {
     Clear-Host
     Write-TypeRHeader
 }
-# --- 5. UXP: install directly and verify actual files, never trust UPIA's
-# exit code (it can report success without installing anything).
+# --- 5. UXP: verify actual files, never trust the exit code of Creative
+# Cloud's installer (it can report success without installing anything).
 if ($Edition -eq 'uxp') {
     $Source = if ($Package) { [IO.Path]::GetFullPath($Package) } else { Join-Path $ScriptDir 'LabelPlus-Nondum-win.ccx' }
     $Work = Join-Path ([IO.Path]::GetTempPath()) ('TypeR-UXP-' + [Guid]::NewGuid().ToString('N') + '.ccx')
@@ -936,7 +1037,7 @@ if ($Edition -eq 'uxp') {
             Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/Dryiceee/LabelPlus-Nondum/releases/latest/download/LabelPlus-Nondum-win.ccx' -OutFile $Work -TimeoutSec 180
         }
         Write-Host "  $msg_uxp_installing"
-        Install-TypeRPluginManually $Work
+        $Recorded = Install-TypeRPlugin $Work
         $CompleteMessage = $msg_uxp_complete_manual
     } catch {
         Write-Host "  $($_.Exception.Message)" -ForegroundColor Red
@@ -949,6 +1050,7 @@ if ($Edition -eq 'uxp') {
     if ($CompleteMessage) {
         Write-TypeRUpdateLine $PluginVersion (Get-TypeRPluginVersion)
         Write-Host "  √ $CompleteMessage" -ForegroundColor Green
+        if (-not $Recorded) { Write-Host "  $msg_uxp_unrecorded" -ForegroundColor Yellow }
         if (Test-Path -LiteralPath (Join-Path $CepTarget 'CSXS')) { Write-Host "  $msg_both" -ForegroundColor Yellow }
         Write-TypeRCredits
     }
