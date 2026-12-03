@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.8
 
 - Installer: where Creative Cloud is installed, its plugin installer now installs LabelPlus-Nondum, and the result is checked. Until now only Photoshop's plugin list had the new version, and Creative Cloud rewrites that list from its own record when it installs another plugin (TypeR, for example): LabelPlus-Nondum then went back to an older version or disappeared. When Creative Cloud does not take the installation, the plugin is installed as before and the installer says so.
 - Update from the panel: it really goes through Creative Cloud now. Creative Cloud's installer ignored the command the update gave it and still answered with success, so every update on Windows was installed by hand and Creative Cloud kept its old version on record. A copy it installs under Program Files is accepted as well. As before, the new version loads at Photoshop's next start. The update to this version still runs the old code: install this one with the installer (one command, or install_win.cmd) to put Creative Cloud's record right.
