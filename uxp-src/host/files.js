@@ -74,6 +74,12 @@ function resolveFolders() {
 
 const profileRoamingAppData = () => joinPath(os.homedir(), "AppData", "Roaming");
 
+// Where Photoshop keeps its logs (panelStart.js): %APPDATA% on Windows
+async function getRoamingAppData() {
+  await resolveFolders();
+  return isWindows() ? roamingAppData || profileRoamingAppData() : joinPath(os.homedir(), "Library", "Application Support");
+}
+
 // The development copy (npm run build:uxp:dev) keeps its own data, so that
 // it can run next to the installed plugin without writing over its storage
 const DEV_BUILD = typeof TYPER_DEV !== "undefined" && !!TYPER_DEV;
@@ -418,6 +424,7 @@ module.exports = {
   toUrl,
   getStorageRoot,
   resolveFolders,
+  getRoamingAppData,
   roamingAppDataOf,
   getCepStorageRoots,
   getPluginInstallPaths,

@@ -869,14 +869,55 @@ const pluginData = (appData) => appData + "\\Adobe\\UXP\\PluginsStorage\\PHSP\\2
     if (folder === "empty") return Promise.resolve(["SxS"]);
     return Promise.reject(new Error("no such file or directory"));
   }, ["adobe", "empty", "gone"]);
-  assert.deepStrictEqual(webViewFolders, ["adobe: 140.0.3485.54", "empty: no version", "gone: missing"]);
+  assert.deepStrictEqual(webViewFolders, ["adobe: 140.0.3485.54", "empty: no runtime inside", "gone: missing"]);
   const failureText = panelStart.panelStartFailureText({
     versions: "Photoshop 27.7.0, UXP 9.3.0, win32 10.0.22631",
     webViewFolders,
     loadEvents: [],
     viewSize: "600x0",
   });
-  ["Photoshop 27.7.0", "Loads: none", "View: 600x0", "gone: missing", "TypeR (CEP)"].forEach((part) => assert.ok(failureText.includes(part), part));
+  ["Photoshop 27.7.0", "Loads: none", "View: 600x0", "gone: missing", "UXP log: not found", "LabelPlus-Nondum/issues"].forEach((part) => assert.ok(failureText.includes(part), part));
+  assert.ok(!/TypeR|CEP/.test(failureText), "no Legacy TypeR panel to point to");
+
+  // Photoshop's UXP log: the session holding this attempt's marker, even when
+  // another Photoshop wrote a newer log
+  const logFolders = {
+    "C:\\AppData\\Adobe": [{ name: "Adobe Photoshop 2026", isFolder: true }, { name: "Adobe Photoshop 2027", isFolder: true }, { name: "UXP", isFolder: true }],
+    "C:\\AppData\\Adobe\\Adobe Photoshop 2026\\Logs": [{ name: "UXPLogs_2026-12-03_09-00-00_1.log", isFolder: false }, { name: "notes.txt", isFolder: false }],
+    "C:\\AppData\\Adobe\\Adobe Photoshop 2027\\Logs": [{ name: "UXPLogs_2026-12-03_11-00-00_2.log", isFolder: false }],
+  };
+  const logTexts = {
+    "C:\\AppData\\Adobe\\Adobe Photoshop 2026\\Logs\\UXPLogs_2026-12-03_09-00-00_1.log": [
+      "[2026-12-03_09-00-00][1][Info] [general] Instead of the WebView2 runtime in the system, UXP will use the WebView2 runtime in the folder: C:\\Adobe\\EdgeWebView\\",
+      "[2026-12-03_09-00-01][1][Error] Failed to create WebView for plugin: com.dryiceee.labelplus-nondum",
+      "[2026-12-03_09-00-02][7][Default] [console] LabelPlus-Nondum WebView attempt abc",
+      "[2026-12-03_09-00-03][1][Warn] [general] WebViewManager::createWebView() failed to create WebView because webViewDataStorage_ is not available",
+      "[2026-12-03_09-00-03][7][Default] [console] Failed to create WebView for plugin: com.example.other",
+    ].join("\r\n"),
+    "C:\\AppData\\Adobe\\Adobe Photoshop 2027\\Logs\\UXPLogs_2026-12-03_11-00-00_2.log": "[2026-12-03_11-00-00][1][Info] [general] WebView2BrowserVersion: 158.0",
+  };
+  const reader = {
+    listFolder: async (folder) => { if (!logFolders[folder]) throw new Error("missing " + folder); return logFolders[folder]; },
+    readText: async (file) => logTexts[file],
+    appData: "C:\\AppData", pluginId: "com.dryiceee.labelplus-nondum",
+  };
+  const facts = await panelStart.readUxpLogFacts({ ...reader, sessionMarker: "LabelPlus-Nondum WebView attempt abc", since: 0 });
+  assert.strictEqual(facts.name, "UXPLogs_2026-12-03_09-00-00_1.log");
+  assert.strictEqual(facts.failure, null, "a failure before the attempt is an older one");
+  assert.ok(facts.refusal.includes("webViewDataStorage_"));
+  assert.strictEqual(facts.runtimeFolder, "C:\\Adobe\\EdgeWebView\\");
+  assert.strictEqual(facts.browserVersion, null);
+  assert.deepStrictEqual(facts.failedPlugins, [], "console output is not Photoshop's");
+  assert.ok(panelStart.webViewCauseText(facts, "en").startsWith("Photoshop refuses"));
+  assert.ok(panelStart.webViewCauseText(facts, "zh").startsWith("Photoshop 拒绝"));
+  // Without the marker: the newest log, from the attempt's start
+  const newest = await panelStart.readUxpLogFacts({ ...reader, sessionMarker: "missing", since: new Date(2026, 11, 3, 10, 0, 0).getTime() });
+  assert.strictEqual(newest.name, "UXPLogs_2026-12-03_11-00-00_2.log");
+  assert.strictEqual(newest.browserVersion, "158.0");
+  assert.strictEqual(panelStart.webViewCauseText(newest, "en"), null, "no cause named: the guesses stay");
+  assert.strictEqual(await panelStart.readUxpLogFacts({ ...reader, appData: "C:\\Nowhere" }), null);
+  assert.strictEqual(panelStart.noticeLanguage("zh_TW"), "zh");
+  assert.strictEqual(panelStart.noticeLanguage("fr_FR"), "en");
 
   console.log("UXP host conversion, evalScript parsing, call queue, keyboard reader watchdog, host.js parity, mask sampling, Windows storage path and panel start report tests passed");
 })().catch((error) => {

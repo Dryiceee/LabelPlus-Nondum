@@ -36,6 +36,8 @@ if (crashTrace) {
 
 const EXTENSION_ID = "typer";
 const PANEL_URL = "plugin:/web/index.html";
+// The id Photoshop's log names (scripts/buildUxp.js gives the development copy its own)
+const PLUGIN_ID = "com.dryiceee.labelplus-nondum" + (typeof TYPER_DEV !== "undefined" && TYPER_DEV ? ".dev" : "");
 // The panel's DOM only exists once Photoshop creates the panel: the WebView
 // is looked up then, and starts loading after its listeners are in place
 let view = null;
@@ -78,17 +80,45 @@ function viewSize() {
   } catch (error) { return 'unknown'; }
 }
 
-async function reportPanelStartFailure(baseText) {
+// Adobe's page on UXP WebViews, until Photoshop's log names the real cause
+const ADOBE_WEBVIEW_HELP_URL = 'https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/uxp-webview.html';
+let webViewHelpUrl = ADOBE_WEBVIEW_HELP_URL;
+// The WebView asked for last: when, and the line written to Photoshop's log
+// then, which tells this session's log and attempt apart from any other
+let webViewAttempt = null;
+
+function setWebViewHelp(install) {
+  webViewHelpUrl = install ? panelStart.WEBVIEW2_DOWNLOAD_URL : ADOBE_WEBVIEW_HELP_URL;
+  const help = document.getElementById('typer-webview-help');
+  const zh = panelStart.noticeLanguage(uxp.host.uiLocale) === 'zh';
+  if (help) help.textContent = install ? (zh ? '安装 WebView2' : 'Install WebView2') : (zh ? 'WebView 帮助' : 'WebView help');
+}
+
+async function reportPanelStartFailure(baseText, { head = baseText, lang = 'en' } = {}) {
   const generation = viewGeneration;
   const size = startupViewSize;
   const events = loadEvents.slice();
-  const webViewFolders = os.platform() === 'win32'
-    ? await panelStart.readWebViewFolders(folder => require('fs').readdir(files.toUrl(folder))) : [];
+  const attempt = webViewAttempt;
+  const windows = os.platform() === 'win32';
+  const webViewFolders = windows
+    ? await panelStart.readWebViewFolders(folder => require('fs').readdir(files.toUrl(folder)), panelStart.windowsWebViewFolders(os.homedir())) : [];
+  // What Photoshop's own log says about this attempt
+  const logFacts = windows
+    ? await panelStart.readUxpLogFacts({
+      listFolder: files.listFolder, readText: files.readText, appData: await files.getRoamingAppData(), pluginId: PLUGIN_ID,
+      sessionMarker: attempt && attempt.sessionMarker, since: attempt && attempt.since,
+    }) : null;
   // A report from a closed/reloaded panel must never cover its replacement.
   if (generation !== viewGeneration || webviewReady || !panelVisible || panelStartup.getState() !== 'failed') return;
-  const text = baseText + '\n' + panelStart.panelStartFailureText({
+  if (logFacts) debugNote('startup.uxp-log', panelStart.uxpLogLines(logFacts).join(' | '));
+  const cause = panelStart.webViewCauseText(logFacts, lang);
+  setWebViewHelp(!!(logFacts && logFacts.failure));
+  // The cause and the remedy right under the title, where the notice is read
+  // without scrolling, in place of the guesses; the facts follow
+  const notice = cause ? head.split('\n').slice(0, 1).concat(cause, head.split('\n').slice(1)).join('\n') : baseText;
+  const text = notice + '\n' + panelStart.panelStartFailureText({
     versions: ['Photoshop ' + uxp.host.version, 'UXP ' + (uxp.versions && uxp.versions.uxp), os.platform() + ' ' + os.release()].join(', '),
-    webViewFolders, loadEvents: events, viewSize: size,
+    webViewFolders, loadEvents: events, viewSize: size, logFacts, lang,
   });
   console.error('TypeR:', text);
   debugNote('startup.report', text);
@@ -117,24 +147,27 @@ function showStatus(text) {
 const panelStartup = createPanelStartup({
   initiallyVisible: false,
   environment: () => ({ photoshop: String(uxp.host.version || 'unknown'), uxp: String(uxp.versions && uxp.versions.uxp || 'unknown'), platform: os.platform(), locale: uxp.host.uiLocale }),
-  retry() {
-    noteLoadEvent('retry');
-    loadingPanel = true;
-    view.src = PANEL_URL;
+  canRender() {
+    if (!view) return true;
+    try {
+      const box = view.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    } catch (error) { return true; }
   },
-  onFailure(text, { bridge }) {
-    if (!bridge) reportPanelStartFailure(text).catch(error => console.error('TypeR: startup report', error));
+  onFailure(text, { bridge, head, lang }) {
+    if (!bridge) reportPanelStartFailure(text, { head, lang }).catch(error => console.error('TypeR: startup report', error));
   },
   show(text, failed) {
     if (!failed) clearProbes();
-    // Read before hiding the view, otherwise every failure would report 0x0.
     if (failed) startupViewSize = viewSize();
     debugNote('startup.status', String(failed) + ': ' + text);
     showStatus(text);
     const recovery = document.getElementById('typer-recovery');
     if (recovery) recovery.style.display = failed ? 'block' : 'none';
-    // The native error must have room even in a short docked panel.
-    if (view) view.style.display = failed ? 'none' : 'block';
+    // The notice sits above the view, which stays in place after the deadline:
+    // a hidden WebView never loads, while Photoshop 27.7 can take long to start
+    // one, and a late start must still open the panel (TypeR 3.0.2).
+    if (view) view.style.display = 'block';
   }
 });
 
@@ -504,6 +537,9 @@ function showPanelPage() {
   loadingPanel = true;
   webviewReady = false;
   recentRequestIds.clear();
+  webViewAttempt = { since: Date.now(), sessionMarker: 'LabelPlus-Nondum WebView attempt ' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + viewGeneration };
+  // Photoshop writes the console to this session's UXP log
+  console.log(webViewAttempt.sessionMarker);
   panelStartup.begin();
   try { view.src = PANEL_URL; }
   catch (error) { panelStartup.fail(String(error && error.message || error)); }
@@ -625,7 +661,7 @@ function attachView() {
   });
   const retry = document.getElementById('typer-retry');
   if (retry) {
-    retry.textContent = /^fr/i.test(uxp.host.uiLocale || '') ? 'Recharger TypeR' : 'Reload TypeR';
+    retry.textContent = panelStart.noticeLanguage(uxp.host.uiLocale) === 'zh' ? '重新加载' : 'Reload';
     retry.onclick = async () => {
       debugNote('user.reload', 'requested');
       retry.disabled = true;
@@ -643,7 +679,8 @@ function attachView() {
     };
   }
   const help = document.getElementById('typer-webview-help');
-  if (help) help.onclick = () => uxp.shell.openExternal('https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/uxp-webview.html').catch((error) => showStatus(String(error.message || error)));
+  if (help) help.onclick = () => uxp.shell.openExternal(webViewHelpUrl).catch((error) => showStatus(String(error.message || error)));
+  setWebViewHelp(false);
   showPanelPage();
   return view;
 }
@@ -719,7 +756,7 @@ async function startOnce() {
 const devResultListeners = [];
 if (typeof TYPER_DEV !== "undefined" && TYPER_DEV) {
   require("./devChannel").start(post, (listener) => devResultListeners.push(listener));
-  globalThis.__typer = { photoshop, sfx, ruby, rough, files, keyboard, services, methods, requests, post, mirror, getMirror: () => mirrorFiles, getHostEnvironment, onThemeChanged };
+  globalThis.__typer = { photoshop, sfx, ruby, rough, files, keyboard, services, methods, requests, post, mirror, getMirror: () => mirrorFiles, getHostEnvironment, onThemeChanged, panelStart, panelStartup, pluginId: PLUGIN_ID, getWebViewAttempt: () => webViewAttempt };
 }
 
 

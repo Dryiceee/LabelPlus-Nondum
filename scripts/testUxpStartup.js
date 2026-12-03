@@ -4,15 +4,14 @@ const path = require('path');
 const vm = require('vm');
 const { createPanelStartup } = require('../uxp-src/host/panelStartup');
 
-function monitor(platform = 'win32') {
+function monitor(platform = 'win32', { locale = 'en_US', canRender } = {}) {
   const timers = new Map();
   let nextTimer = 1;
-  let retries = 0;
   let shown;
   const startup = createPanelStartup({
     show: (text, failed) => { shown = { text, failed }; },
-    environment: () => ({ photoshop: '27.0', uxp: '8.0', platform, locale: 'fr_FR' }),
-    retry: () => { retries++; },
+    environment: () => ({ photoshop: '27.0', uxp: '8.0', platform, locale }),
+    canRender,
     setTimer: (callback, ms) => { const id = nextTimer++; timers.set(id, { callback, ms }); return id; },
     clearTimer: id => timers.delete(id)
   });
@@ -21,23 +20,42 @@ function monitor(platform = 'win32') {
     assert(entry, 'expected a pending startup deadline');
     timers.delete(entry[0]);
     entry[1].callback();
-  }, get retries() { return retries; }, get active() { return timers.size > 0; }, get shown() { return shown; } };
+  }, get active() { return timers.size > 0; }, get shown() { return shown; } };
 }
 
 const absent = monitor();
 absent.startup.begin();
 assert(absent.active);
-absent.tick(5000);
-assert.strictEqual(absent.retries, 1, 'a silent WebView gets one address retry');
-assert.strictEqual(absent.timers.size, 1, 'retry keeps the original failure deadline');
+assert.match(absent.shown.text, /^Loading LabelPlus-Nondum/);
+// TypeR 3.0.2: setting src again restarts the load of a slow WebView
+assert.deepStrictEqual([...absent.timers.values()].map(timer => timer.ms), [30000], 'a silent WebView is never navigated again before its deadline');
 absent.tick();
 assert(absent.shown.failed);
-assert.match(absent.shown.text, /No response from the WebView/);
+assert.match(absent.shown.text, /^LabelPlus-Nondum could not display its interface/);
+assert.match(absent.shown.text, /No response from the WebView \(30 s\)/);
 assert.match(absent.shown.text, /WebView2/);
+assert.match(absent.shown.text, /keeps waiting/);
 assert.match(absent.shown.text, /Photoshop 27.0/);
+assert.doesNotMatch(absent.shown.text, /TypeR|CEP/, 'no Legacy TypeR panel to point to');
 assert(!absent.active);
-assert.match(absent.shown.text, /15 s/);
-assert.match(absent.shown.text, /TypeR \(CEP\)/);
+
+const chinese = monitor('win32', { locale: 'zh_CN' });
+chinese.startup.begin();
+assert.strictEqual(chinese.shown.text, '正在加载 LabelPlus-Nondum…');
+chinese.tick();
+assert.match(chinese.shown.text, /^LabelPlus-Nondum 无法显示界面。/);
+assert.match(chinese.shown.text, /仍在等待/);
+assert.match(chinese.shown.text, /start=false, stop=false, bridge=false/, 'the facts stay readable for a report');
+
+let roomless = true;
+const docked = monitor('win32', { canRender: () => !roomless });
+docked.startup.begin();
+docked.tick();
+assert(!docked.shown.failed, 'a view without room is given another period');
+assert(docked.active);
+roomless = false;
+docked.tick();
+assert(docked.shown.failed);
 
 const hidden = monitor();
 hidden.startup.begin();
@@ -47,8 +65,7 @@ hidden.startup.setVisible(true);
 assert(hidden.active);
 hidden.startup.loadStarted();
 assert.strictEqual(hidden.timers.size, 1, 'a loading WebView must not be navigated again');
-hidden.tick(15000);
-assert.strictEqual(hidden.retries, 0);
+hidden.tick(30000);
 hidden.startup.bridgeReady();
 assert.strictEqual(hidden.startup.getState(), 'loading', 'a late bridge restores the page so it can finish initializing');
 assert(!hidden.shown.failed);
@@ -91,7 +108,7 @@ assert.match(loaded.shown.text, /start=true, stop=true, bridge=false/);
 assert.doesNotMatch(loaded.shown.text, /WebView2/, 'a loaded page is not evidence of a missing runtime');
 loaded.startup.begin();
 loaded.tick();
-assert.match(loaded.shown.text, /start=false, stop=false, bridge=false/, 'retry resets the load milestones');
+assert.match(loaded.shown.text, /start=false, stop=false, bridge=false/, 'a new attempt resets the load milestones');
 
 // Trace probes must release both their native views and delayed report when
 // the real page recovers or its panel is closed.
@@ -122,7 +139,7 @@ assert.match(loaded.shown.text, /start=false, stop=false, bridge=false/, 'retry 
 
 // Exercise the actual host entry against a native UXP DOM substitute, including
 // destroying/recreating the panel and a WebView that never emits loaderror.
-function hostHarness({ readWebViewFolders } = {}) {
+function hostHarness({ readWebViewFolders, log = null, locale = 'fr_FR' } = {}) {
   const nodes = {};
   const timers = new Map();
   let nextTimer = 1;
@@ -130,6 +147,8 @@ function hostHarness({ readWebViewFolders } = {}) {
   let flushes = 0;
   let finishOldRequest;
   let calls = 0;
+  const opened = [];
+  const consoleLines = [];
   function element(id) {
     const listeners = {};
     return {
@@ -149,12 +168,22 @@ function hostHarness({ readWebViewFolders } = {}) {
   const nativeWindow = element('window');
   const stubs = {
     photoshop: {},
-    uxp: { host: { version: '27.0', uiLocale: 'fr_FR' }, versions: { uxp: '8.0' }, entrypoints: { setup: value => { lifecycle = value; } }, shell: {} },
-    os: { platform: () => 'win32', release: () => '10.0' },
+    uxp: { host: { version: '27.0', uiLocale: locale }, versions: { uxp: '8.0' }, entrypoints: { setup: value => { lifecycle = value; } }, shell: { openExternal: async url => { opened.push(url); } } },
+    os: { platform: () => 'win32', release: () => '10.0', homedir: () => 'C:\\Users\\ana' },
     './panelStart': Object.assign({}, require('../uxp-src/host/panelStart'), readWebViewFolders ? { readWebViewFolders } : {}),
     fs: { readdir: async () => [] },
     './photoshop': { methods: {} }, './smartPaste': { methods: {} }, './labelplus': { methods: {} }, './sfx': { methods: {}, setup() {} }, './ruby': { methods: {}, setup() {} }, './rough': { methods: {}, setup() {} },
-    './files': { toUrl: path => path, createMirrorWriter: () => ({ flush: async () => { flushes++; } }) },
+    './files': {
+      toUrl: path => path, createMirrorWriter: () => ({ flush: async () => { flushes++; } }),
+      getRoamingAppData: async () => 'C:\\Users\\ana\\AppData\\Roaming',
+      // One Photoshop session log; `log` builds its lines from the console lines the host wrote
+      listFolder: async folder => {
+        if (!log) throw new Error('no folder');
+        if (folder.endsWith('\\Adobe')) return [{ name: 'Adobe Photoshop 2026', isFolder: true }];
+        return [{ name: 'UXPLogs_2026-12-03_10-00-00_1.log', isFolder: false }];
+      },
+      readText: async () => log(consoleLines).join('\n'),
+    },
     './keyboard': { onChange() {} }, './keysHelper': {},
     './services': { requests: { count: () => ++calls, delayed: () => new Promise(resolve => { finishOldRequest = resolve; }) } }, './jsx': {},
     './evalScript': { createCallQueue: () => () => {} },
@@ -165,10 +194,10 @@ function hostHarness({ readWebViewFolders } = {}) {
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../uxp-src/host/main.js'), 'utf8'), {
     require: name => { assert(Object.hasOwn(stubs, name), name); return stubs[name]; },
-    module: { exports: {} }, console: { ...console, error() {} }, window: nativeWindow,
+    module: { exports: {} }, console: { ...console, error() {}, log: line => consoleLines.push(String(line)) }, window: nativeWindow,
     document: { getElementById: id => nodes[id] || null, createElement: () => element(''), body: { appendChild: node => { nodes[node.id] = node; } } }
   });
-  return { nodes, timers, resetDom, nativeWindow, panel: lifecycle.panels.typer, get calls() { return calls; }, get flushes() { return flushes; }, finishOldRequest: () => finishOldRequest('old result') };
+  return { nodes, timers, resetDom, nativeWindow, opened, consoleLines, panel: lifecycle.panels.typer, get calls() { return calls; }, get flushes() { return flushes; }, finishOldRequest: () => finishOldRequest('old result') };
 }
 
 (async () => {
@@ -178,13 +207,17 @@ function hostHarness({ readWebViewFolders } = {}) {
   silent.panel.hide();
   assert.strictEqual(silent.timers.size, 0, 'hiding a panel suspends native startup timers');
   silent.panel.show();
-  assert.strictEqual(silent.timers.size, 2);
+  assert.strictEqual(silent.timers.size, 1, 'one deadline, and no second navigation');
   for (const tick of [...silent.timers.values()]) tick();
+  assert.strictEqual(silent.nodes['typer-view'].style.display, 'block', 'a hidden WebView never loads: the view stays after the deadline');
   finishReport(['Adobe runtime: 140.0']);
-  for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.match(silent.nodes['typer-status'].textContent, /View: 600x400/, 'the diagnostic measures the view before hiding it');
-  assert.match(silent.nodes['typer-status'].textContent, /Loads: retry/);
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.match(silent.nodes['typer-status'].textContent, /View: 600x400/);
+  assert.match(silent.nodes['typer-status'].textContent, /Loads: none/);
   assert.match(silent.nodes['typer-status'].textContent, /Adobe runtime: 140.0/);
+  assert.match(silent.nodes['typer-status'].textContent, /UXP log: not found/);
+  assert.match(silent.nodes['typer-status'].textContent, /github\.com\/Dryiceee\/LabelPlus-Nondum\/issues/);
+  assert.strictEqual(silent.nodes['typer-retry'].textContent, 'Reload');
   await silent.nodes['typer-retry'].onclick();
   for (const tick of [...silent.timers.values()]) tick();
   const completeStaleReport = finishReport;
@@ -246,7 +279,7 @@ function hostHarness({ readWebViewFolders } = {}) {
   for (const tick of [...h.timers.values()]) tick();
   assert.match(h.nodes['typer-status'].textContent, /did not finish initializing/);
   assert.strictEqual(h.nodes['typer-recovery'].style.display, 'block');
-  assert.strictEqual(second.style.display, 'none');
+  assert.strictEqual(second.style.display, 'block', 'a late page may still finish initializing');
 
   await h.nodes['typer-retry'].onclick();
   const third = h.nodes['typer-view'];
@@ -264,5 +297,51 @@ function hostHarness({ readWebViewFolders } = {}) {
   assert.strictEqual(h.nodes['typer-view'].src, 'plugin:/web/index.html');
   await h.panel.destroy();
   assert.strictEqual(h.timers.size, 0);
-  console.log('UXP startup, missing renderer, recovery and panel lifecycle tests passed');
+  // Photoshop refused the WebView: the log line written after this attempt's
+  // marker names the cause, in the notice's language
+  const refusalLine = '[2026-12-03_10-00-05][2984][Warn] [general] WebViewManager::createWebView() failed to create WebView because webViewDataStorage_ is not available';
+  const refused = hostHarness({ locale: 'zh_CN', log: lines => [
+    '[2026-12-03_10-00-00][1][Info] [general] Instead of the WebView2 runtime in the system, UXP will use the WebView2 runtime in the folder: C:\\Adobe\\EdgeWebView\\',
+    refusalLine.replace('10-00-05', '09-59-59'),
+  ].concat(lines.map(line => '[2026-12-03_10-00-04][7][Default] [console] ' + line), [refusalLine]) });
+  refused.panel.show();
+  assert.match(refused.consoleLines[0], /^LabelPlus-Nondum WebView attempt /, 'each attempt marks the session log');
+  for (const tick of [...refused.timers.values()]) tick();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  const refusedText = refused.nodes['typer-status'].textContent;
+  assert.match(refusedText, /^LabelPlus-Nondum 无法显示界面。\nPhotoshop 拒绝为第三方插件创建 WebView/, 'the cause comes right under the title');
+  assert.match(refusedText, /webViewDataStorage_ is not available/);
+  assert.match(refusedText, /Adobe 账号/);
+  assert.doesNotMatch(refusedText, /仍在等待/, 'the guesses give way to the cause');
+  assert.match(refusedText, /WebView refused for lack of storage: yes/);
+  assert.strictEqual(refused.nodes['typer-webview-help'].textContent, 'WebView 帮助');
+  assert.strictEqual(refused.nodes['typer-retry'].textContent, '重新加载');
+  await refused.panel.destroy();
+
+  // A refusal before this attempt is an older one: not the cause
+  const earlier = hostHarness({ log: lines => [refusalLine.replace('10-00-05', '09-59-59')].concat(lines.map(line => '[2026-12-03_10-00-04][7][Default] [console] ' + line)) });
+  earlier.panel.show();
+  for (const tick of [...earlier.timers.values()]) tick();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.doesNotMatch(earlier.nodes['typer-status'].textContent, /refuses/);
+  assert.match(earlier.nodes['typer-status'].textContent, /keeps waiting/);
+  await earlier.panel.destroy();
+
+  // No runtime: the help button installs one
+  const noRuntime = hostHarness({ log: lines => lines.map(line => '[2026-12-03_10-00-04][7][Default] [console] ' + line).concat([
+    '[2026-12-03_10-00-06][2][Error] Failed to create WebView for plugin: com.dryiceee.labelplus-nondum',
+    '[2026-12-03_10-00-06][2][Error] Failed to create WebView for plugin: com.adobe.ccx.start',
+  ]) });
+  noRuntime.panel.show();
+  for (const tick of [...noRuntime.timers.values()]) tick();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  const noRuntimeText = noRuntime.nodes['typer-status'].textContent;
+  assert.match(noRuntimeText, /^LabelPlus-Nondum could not display its interface\.\nPhotoshop could not create the WebView/);
+  assert.match(noRuntimeText, /Home screen/);
+  assert.strictEqual(noRuntime.nodes['typer-webview-help'].textContent, 'Install WebView2');
+  await noRuntime.nodes['typer-webview-help'].onclick();
+  assert.deepStrictEqual(noRuntime.opened, ['https://developer.microsoft.com/microsoft-edge/webview2/']);
+  await noRuntime.panel.destroy();
+
+  console.log('UXP startup, missing renderer, refused WebView, recovery and panel lifecycle tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
