@@ -10,6 +10,25 @@ LabelPlus-Nondum 是一个 Photoshop 插件（UXP），用来把 LabelPlus 翻�
 
 > **使用要求：** 只支持 Windows，需要标准桌面版 **Photoshop 2025（26.0）或更新版本**。
 
+> [!WARNING]
+> **Photoshop 27.7 起，没有登录 Adobe 账号时面板打不开**
+>
+> 从 UXP 9.3.0 起，Photoshop 只有在登录了 Adobe 账号时，才会为第三方插件创建网页组件（WebView）。没有登录账号的 Photoshop，例如企业或教育的离线授权，以及直装版等修改过的安装，会拒绝创建。LabelPlus-Nondum 的界面全部显示在网页组件里，所以面板打不开，面板里会写明“Photoshop 拒绝为第三方插件创建 WebView”。这是 Adobe 的限制，重装插件、重新加载或重启 Photoshop 都解决不了。登录了 Adobe 账号的 Photoshop 不受影响。
+>
+> | Photoshop | UXP | 没有登录 Adobe 账号时 |
+> | --- | --- | --- |
+> | 26.0～26.7 | 8.1.x | 可以使用 |
+> | 26.8 | 8.3.0 | 可以使用 |
+> | 26.9 | 8.4.0 | 可以使用 |
+> | 26.10 | 9.0.1 | 可以使用 |
+> | 26.11～27.3 | 9.0.2 | 可以使用 |
+> | 27.4～27.6 | 9.2.0 | 可以使用 |
+> | **27.7～27.9** | **9.3.0** | **面板打不开** |
+> | **27.10～28.0** | **9.4.1** | **面板打不开** |
+> | 28.2 Beta | 9.5.0 | Adobe 已在 UXP 9.5 修复，Photoshop 上是否生效尚未确认 |
+>
+> 没有登录 Adobe 账号时，请使用 Photoshop 27.6 或更早的版本（最低 26.0），或者等带 UXP 9.5 的 Photoshop 正式版。详见 [#2](https://github.com/Dryiceee/LabelPlus-Nondum/issues/2)。
+
 ## 功能
 
 - **导入 LabelPlus 文本：** 读取 LabelPlus 导出的文本，自动找到图源文件夹并匹配图片。可以只选部分图片，支持按 Ctrl 或 Shift 多选、全选和全不选。
@@ -165,9 +184,12 @@ irm https://raw.githubusercontent.com/Dryiceee/LabelPlus-Nondum/main/get.ps1 | i
 <details>
 <summary><strong>面板打开后是空白的</strong></summary>
 
-插件的界面显示在 Photoshop 的网页组件（UXP WebView）里。网页组件 15 秒内没有响应时，面板会显示一段诊断信息，请把它连同 Photoshop 版本一起发到 issues。
+插件的界面显示在 Photoshop 的网页组件（UXP WebView）里。网页组件启动慢时，面板最多等 30 秒；还没有响应时，面板会读取 Photoshop 的日志，写明原因并附上诊断信息。原因不明时，请把整段信息连同 Photoshop 版本一起发到 issues。
 
-可能是 Adobe 自带的 WebView2 组件缺失或损坏，常见于不完整的 Photoshop 安装。它位于 `C:\Program Files\Common Files\Adobe\Microsoft\EdgeWebView\`。这时要修复 Photoshop 的安装，只重装插件解决不了。参见 [Adobe 的 UXP WebView 说明](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/uxp-webview.html)。
+常见的原因有两种：
+
+- **Photoshop 拒绝创建网页组件：** 面板会写明“Photoshop 拒绝为第三方插件创建 WebView”。见本页开头的说明。
+- **WebView2 组件缺失或损坏：** 面板里的“WebView 帮助”按钮会变成“安装 WebView2”。常见于不完整的 Photoshop 安装，组件位于 `C:\Program Files\Common Files\Adobe\Microsoft\EdgeWebView\`。用这个按钮安装微软的 WebView2，或者修复 Photoshop 的安装，然后重启 Photoshop；只重装插件解决不了。参见 [Adobe 的 UXP WebView 说明](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/uxp-webview.html)。
 
 </details>
 
