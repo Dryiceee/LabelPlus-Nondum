@@ -13,7 +13,7 @@ LabelPlus-Nondum 是一个 Photoshop 插件（UXP），用来把 LabelPlus 翻�
 > [!WARNING]
 > **Photoshop 27.7 起，未登录 Adobe 账号时面板打不开**
 >
-> 从 UXP 9.3.0 起，Photoshop 只有在登录了 Adobe 账号时，才会为第三方插件创建网页组件（WebView）。没有登录账号的 Photoshop，例如企业或教育的离线授权，以及直装版等修改过的安装，会拒绝创建。LabelPlus-Nondum 的界面全部显示在网页组件里，所以面板打不开，面板里会写明“Photoshop 拒绝为第三方插件创建 WebView”。这是 Adobe 的限制，重装插件、重新加载或重启 Photoshop 都解决不了。登录了 Adobe 账号的 Photoshop 不受影响。
+> 从 UXP 9.3.0 起，Photoshop 只有在登录了 Adobe 账号时，才会为第三方插件创建网页组件（WebView）。没有登录账号的 Photoshop，例如企业或教育的离线授权，以及直装版等修改过的安装，会拒绝创建。LabelPlus-Nondum 的界面全部显示在网页组件里，所以面板打不开，面板里会写明“Photoshop 拒绝为第三方插件创建 WebView”。这是 Adobe 的限制（[Adobe 员工在开发者论坛的确认](https://forums.creativeclouddeveloper.com/t/uxp-webview-component-doenst-work/12307)），重装插件、重新加载或重启 Photoshop 都解决不了。登录了 Adobe 账号的 Photoshop 不受影响。
 >
 > | Photoshop | UXP | 没有登录 Adobe 账号时 |
 > | --- | --- | --- |
@@ -25,9 +25,10 @@ LabelPlus-Nondum 是一个 Photoshop 插件（UXP），用来把 LabelPlus 翻�
 > | 27.4～27.6 | 9.2.0 | 可以使用 |
 > | **27.7～27.9** | **9.3.0** | **面板打不开** |
 > | **27.10～28.0** | **9.4.1** | **面板打不开** |
-> | 28.2 Beta | 9.5.0 | Adobe 已在 UXP 9.5 修复，Photoshop 上是否生效尚未确认 |
+> | 28.2 Beta | 9.5.0 | Adobe 已在 [UXP 9.5 修复](https://developer.adobe.com/uxp/uxp-api/changelog)，Photoshop 上是否生效尚未确认 |
 >
-> 未 Adobe 账号时，请使用 Photoshop 27.6 或更早的版本（最低 26.0），或者等带 UXP 9.5 的 Photoshop 正式版。
+> 未登录 Adobe 账号时，请使用 Photoshop 27.6 或更早的版本（最低 26.0），或者等带 UXP 9.5 的 Photoshop 正式版。
+
 ## 功能
 
 - **导入 LabelPlus 文本：** 读取 LabelPlus 导出的文本，自动找到图源文件夹并匹配图片。可以只选部分图片，支持按 Ctrl 或 Shift 多选、全选和全不选。
