@@ -382,6 +382,15 @@ function _changeToPointText() {
   _setTextShapeType("point");
 }
 
+// A box hides the lines it has no room for, and Photoshop deletes them when the
+// box becomes point text: give it room for every line before measuring or
+// converting. The line length stays, so the text keeps its line breaks.
+function _openBoxForAllLines(shape, orientation) {
+  const span = _getMeasureBoxSpanPoints();
+  if (orientation === "vertical") shape.bounds.right = (shape.bounds.left || 0) + span;
+  else shape.bounds.bottom = (shape.bounds.top || 0) + span;
+}
+
 function _changeToBoxText() {
   _setTextShapeType("box");
 }
@@ -2032,6 +2041,9 @@ function _createAndSetLayerText(data, width, height) {
       },
     },
   ];
+  // A selection too small for the text must not cost it its last lines: the
+  // callers fit the box to the text or make it point text afterwards
+  _openBoxForAllLines(style.textProps.layerText.textShape[0], style.textProps.layerText.orientation);
   // Direction baked into the make call (see host.js)
   let directionBaked = false;
   if (data.direction && style.textProps.layerText.paragraphStyleRange) {
@@ -2147,7 +2159,10 @@ function _setActiveLayerText(payload) {
     const keptOrientation = _layerOrientation();
     const isPoint = _textLayerIsPointText();
     const targetPoint = _resolveStylePointText(dataStyle, isPoint);
-    if (isPoint) _changeToBoxText();
+    // Point text that stays point text never goes through a box: converting
+    // back deletes every character the box has no room for
+    const staysPoint = isPoint && targetPoint;
+    if (isPoint && !targetPoint) _changeToBoxText();
     const oldTextParams = _getLayerText();
     // A style-only apply has no text of its own: each layer keeps its text
     dataStyle = _scaleStyleForPunctuationOnlyText(baseStyle, dataText || oldTextParams.layerText.textKey);
@@ -2202,38 +2217,7 @@ function _setActiveLayerText(payload) {
       newTextParams.layerText.paragraphStyleRange[0].to = text.length;
       targetTextLength = text.length;
     }
-    const retainedShape = oldTextParams.layerText.textShape && oldTextParams.layerText.textShape[0];
-    if (isPoint && retainedShape && retainedShape.bounds) {
-      const oldTextStyle = oldTextParams.layerText.textStyleRange &&
-        oldTextParams.layerText.textStyleRange[0] &&
-        oldTextParams.layerText.textStyleRange[0].textStyle;
-      const styleTextStyle = dataStyle &&
-        dataStyle.textProps &&
-        dataStyle.textProps.layerText &&
-        dataStyle.textProps.layerText.textStyleRange &&
-        dataStyle.textProps.layerText.textStyleRange[0] &&
-        dataStyle.textProps.layerText.textStyleRange[0].textStyle;
-      const oldSize = oldTextStyle && oldTextStyle.size;
-      const newSize = styleTextStyle && styleTextStyle.size != null ? styleTextStyle.size : oldSize;
-      let widthScale = oldSize && newSize ? newSize / oldSize : 1;
-      if (!(widthScale > 0)) widthScale = 1;
-      if (widthScale < 1) widthScale = 1;
-      const bounds = retainedShape.bounds;
-      const currentWidth = bounds.right - bounds.left;
-      const currentHeight = bounds.bottom - bounds.top;
-      const oldWidthPoints = typeof oldBounds.width === "number" ? _convertPixelToPoint(oldBounds.width) : currentWidth;
-      const oldHeightPoints = typeof oldBounds.height === "number" ? _convertPixelToPoint(oldBounds.height) : currentHeight;
-      let targetWidth = currentWidth * widthScale;
-      let targetHeight = currentHeight * widthScale;
-      if (targetWidth < oldWidthPoints * widthScale) targetWidth = oldWidthPoints * widthScale;
-      const minWidthPadding = (newSize || oldSize || 12) * 0.5;
-      if (targetWidth < oldWidthPoints + minWidthPadding) targetWidth = oldWidthPoints + minWidthPadding;
-      const minHeightPadding = (newSize || oldSize || 12) * 0.75;
-      if (targetHeight < oldHeightPoints * widthScale) targetHeight = oldHeightPoints * widthScale;
-      if (targetHeight < oldHeightPoints + minHeightPadding) targetHeight = oldHeightPoints + minHeightPadding;
-      bounds.right = bounds.left + targetWidth;
-      bounds.bottom = bounds.top + targetHeight;
-    }
+    const retainedShape = !staysPoint && oldTextParams.layerText.textShape && oldTextParams.layerText.textShape[0];
     // Applying a style carries its anti-aliasing mode to the layer; legacy
     // styles without one keep the layer's
     const styleAntiAlias = dataStyle && dataStyle.textProps && dataStyle.textProps.layerText &&
@@ -2241,6 +2225,8 @@ function _setActiveLayerText(payload) {
     newTextParams.layerText.antiAlias = styleAntiAlias || oldTextParams.layerText.antiAlias || "antiAliasSmooth";
     if (retainedShape) {
       newTextParams.layerText.textShape = [retainedShape];
+    } else {
+      delete newTextParams.layerText.textShape;
     }
     newTextParams.typeUnit = oldTextParams.typeUnit;
 
@@ -2252,11 +2238,12 @@ function _setActiveLayerText(payload) {
       directionBaked = true;
     }
 
-    // Non-point layers are measured in an oversized box set in the same call
-    // when the text itself changes (see host.js)
+    // Box layers are measured in an oversized box set in the same call when the
+    // text itself changes (see host.js), and so is point text becoming a box:
+    // the box Photoshop makes for it only fits the old style
     const boxShapeRef = newTextParams.layerText.textShape && newTextParams.layerText.textShape[0];
     let measureBoxBounds = null;
-    if (!isPoint && boxShapeRef && boxShapeRef.bounds && dataText) {
+    if (boxShapeRef && boxShapeRef.bounds && (isPoint || dataText)) {
       const measureSpan = _getMeasureBoxSpanPoints();
       measureBoxBounds = {
         top: boxShapeRef.bounds.top || 0,
@@ -2266,6 +2253,8 @@ function _setActiveLayerText(payload) {
       };
       boxShapeRef.bounds.right = measureBoxBounds.left + measureSpan;
       boxShapeRef.bounds.bottom = measureBoxBounds.top + measureSpan;
+    } else if (boxShapeRef && boxShapeRef.bounds) {
+      _openBoxForAllLines(boxShapeRef, keptOrientation);
     }
 
     if (keptOrientation) delete newTextParams.layerText.orientation;
@@ -2280,7 +2269,7 @@ function _setActiveLayerText(payload) {
     _applyMiddleEast(newTextParams.layerText.textStyleRange[0].textStyle);
     if (dataStyle) _applyStyleEffects(dataStyle);
     if (targetPoint) {
-      _changeToPointText();
+      if (!staysPoint) _changeToPointText();
     } else {
       let textSize = 12;
       const styleSize = dataStyle && dataStyle.textProps.layerText.textStyleRange[0].textStyle.size;
@@ -2305,14 +2294,20 @@ function _setActiveLayerText(payload) {
         } catch (fitError) {}
       }
       if (!boxFitted && boxShape) {
-        // Fallback: restore the retained box and only grow its height
+        // Style-only apply, or nothing to measure: keep the retained line length
         if (measureBoxBounds) {
           boxShape.bounds.right = measureBoxBounds.right;
           boxShape.bounds.bottom = measureBoxBounds.bottom;
+          _openBoxForAllLines(boxShape, keptOrientation);
           _setLayerText({ layerText: { textShape: newTextParams.layerText.textShape } });
         }
+        // Only the direction the lines stack in follows the text
         const fallbackBounds = _getCurrentTextLayerBounds();
-        boxShape.bounds.bottom = _convertPixelToPoint(fallbackBounds.height + textSize + 2);
+        if (keptOrientation === "vertical") {
+          boxShape.bounds.right = (boxShape.bounds.left || 0) + _convertPixelToPointExact(fallbackBounds.width) + textSize + 2;
+        } else {
+          boxShape.bounds.bottom = (boxShape.bounds.top || 0) + _convertPixelToPointExact(fallbackBounds.height) + textSize + 2;
+        }
         _setLayerText({ layerText: { textShape: newTextParams.layerText.textShape } });
       }
     }

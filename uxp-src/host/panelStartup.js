@@ -22,7 +22,7 @@ function createPanelStartup({ show, environment, onFailure = () => {}, canRender
     const zh = lang === 'zh';
     // The facts first; the guesses after them are replaced when the host page
     // finds the cause in Photoshop's log (onFailure)
-    let head = zh ? PLUGIN_NAME + ' 无法显示界面。\n' : PLUGIN_NAME + ' could not display its interface.\n';
+    let head = zh ? PLUGIN_NAME + ' 无法显示界面\n' : PLUGIN_NAME + ' could not display its interface.\n';
     head += String(detail) + '\nPhotoshop ' + env.photoshop + ' / UXP ' + env.uxp + ' / ' + env.platform;
     head += '\nWebView load: start=' + loadStarted + ', stop=' + loadStopped + ', bridge=' + bridge;
     let hints = '';

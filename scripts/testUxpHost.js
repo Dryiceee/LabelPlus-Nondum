@@ -908,8 +908,10 @@ const pluginData = (appData) => appData + "\\Adobe\\UXP\\PluginsStorage\\PHSP\\2
   assert.strictEqual(facts.runtimeFolder, "C:\\Adobe\\EdgeWebView\\");
   assert.strictEqual(facts.browserVersion, null);
   assert.deepStrictEqual(facts.failedPlugins, [], "console output is not Photoshop's");
-  assert.ok(panelStart.webViewCauseText(facts, "en").startsWith("Photoshop refuses"));
-  assert.ok(panelStart.webViewCauseText(facts, "zh").startsWith("Photoshop 拒绝"));
+  assert.ok(panelStart.webViewCauseText(facts, "en", "28.0.0").startsWith("Photoshop did not detect a signed-in Adobe account"));
+  const refusalZh = panelStart.webViewCauseText(facts, "zh", "28.0.0");
+  assert.ok(refusalZh.startsWith("Photoshop 未检测到有效的 Adobe 账号登录状态"));
+  assert.ok(refusalZh.includes("当前版本：Photoshop 28.0.0\n"), "the notice names the running version");
   // Without the marker: the newest log, from the attempt's start
   const newest = await panelStart.readUxpLogFacts({ ...reader, sessionMarker: "missing", since: new Date(2026, 11, 3, 10, 0, 0).getTime() });
   assert.strictEqual(newest.name, "UXPLogs_2026-12-03_11-00-00_2.log");

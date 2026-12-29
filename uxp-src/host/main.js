@@ -111,11 +111,11 @@ async function reportPanelStartFailure(baseText, { head = baseText, lang = 'en' 
   // A report from a closed/reloaded panel must never cover its replacement.
   if (generation !== viewGeneration || webviewReady || !panelVisible || panelStartup.getState() !== 'failed') return;
   if (logFacts) debugNote('startup.uxp-log', panelStart.uxpLogLines(logFacts).join(' | '));
-  const cause = panelStart.webViewCauseText(logFacts, lang);
+  const cause = panelStart.webViewCauseText(logFacts, lang, uxp.host.version);
   setWebViewHelp(!!(logFacts && logFacts.failure));
   // The cause and the remedy right under the title, where the notice is read
   // without scrolling, in place of the guesses; the facts follow
-  const notice = cause ? head.split('\n').slice(0, 1).concat(cause, head.split('\n').slice(1)).join('\n') : baseText;
+  const notice = cause ? head.split('\n').slice(0, 1).concat('', cause, '', head.split('\n').slice(1)).join('\n') : baseText;
   const text = notice + '\n' + panelStart.panelStartFailureText({
     versions: ['Photoshop ' + uxp.host.version, 'UXP ' + (uxp.versions && uxp.versions.uxp), os.platform() + ' ' + os.release()].join(', '),
     webViewFolders, loadEvents: events, viewSize: size, logFacts, lang,

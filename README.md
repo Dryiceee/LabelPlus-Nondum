@@ -13,7 +13,7 @@ LabelPlus-Nondum 是一个 Photoshop 插件（UXP），用来把 LabelPlus 翻�
 > [!WARNING]
 > **Photoshop 27.7 起，未登录 Adobe 账号时面板打不开**
 >
-> 从 UXP 9.3.0 起，Photoshop 只有在登录了 Adobe 账号时，才会为第三方插件创建网页组件（WebView）。没有登录账号的 Photoshop，例如企业或教育的离线授权，以及直装版等修改过的安装，会拒绝创建。LabelPlus-Nondum 的界面全部显示在网页组件里，所以面板打不开，面板里会写明“Photoshop 拒绝为第三方插件创建 WebView”。这是 Adobe 的限制（[Adobe 员工在开发者论坛的确认](https://forums.creativeclouddeveloper.com/t/uxp-webview-component-doenst-work/12307)），重装插件、重新加载或重启 Photoshop 都解决不了。登录了 Adobe 账号的 Photoshop 不受影响。
+> 从 UXP 9.3.0 起，Photoshop 只有在登录了 Adobe 账号时，才会为第三方插件创建网页组件（WebView）。没有登录账号的 Photoshop，例如企业或教育的离线授权，以及直装版等修改过的安装，会拒绝创建。LabelPlus-Nondum 的界面全部显示在网页组件里，所以面板打不开，面板里会写明“Photoshop 未检测到有效的 Adobe 账号登录状态”。这是 Adobe 的限制（[Adobe 员工在开发者论坛的确认](https://forums.creativeclouddeveloper.com/t/uxp-webview-component-doenst-work/12307)），重装插件、重新加载或重启 Photoshop 都解决不了。登录了 Adobe 账号的 Photoshop 不受影响。
 >
 > | Photoshop | UXP | 没有登录 Adobe 账号时 |
 > | --- | --- | --- |
@@ -188,7 +188,7 @@ irm https://raw.githubusercontent.com/Dryiceee/LabelPlus-Nondum/main/get.ps1 | i
 
 常见的原因有两种：
 
-- **Photoshop 拒绝创建网页组件：** 面板会写明“Photoshop 拒绝为第三方插件创建 WebView”。见本页开头的说明。
+- **Photoshop 拒绝创建网页组件：** 面板会写明“Photoshop 未检测到有效的 Adobe 账号登录状态”。见本页开头的说明。
 - **WebView2 组件缺失或损坏：** 面板里的“WebView 帮助”按钮会变成“安装 WebView2”。常见于不完整的 Photoshop 安装，组件位于 `C:\Program Files\Common Files\Adobe\Microsoft\EdgeWebView\`。用这个按钮安装微软的 WebView2，或者修复 Photoshop 的安装，然后重启 Photoshop；只重装插件解决不了。参见 [Adobe 的 UXP WebView 说明](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/uxp-webview.html)。
 
 </details>

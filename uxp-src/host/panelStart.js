@@ -147,21 +147,46 @@ async function readUxpLogFacts({ listFolder, readText, appData, pluginId, sessio
   }
 }
 
-// Photoshop refused the WebView: what it means, and what to do
-function webViewRefusalText(line, lang) {
+// Photoshop refused the WebView: what it means, what to do, and which versions
+// ask for a signed-in account
+function webViewRefusalText(line, lang, photoshop) {
   if (lang === "zh") {
     return [
-      "Photoshop 拒绝为第三方插件创建 WebView，面板因此无法显示（UXP 日志：" + line + "）。",
-      "Photoshop 要在登录了 Adobe 账号时才会创建第三方插件的 WebView。常见原因：没有登录 Adobe 账号；企业、教育或离线授权；修改版（直装版）Photoshop。刚启动 Photoshop、账号还没登录好时也会这样。",
-      "请在 Creative Cloud 中登录 Adobe 账号后重启 Photoshop；如果只是刚启动，等几秒后点“重新加载”。",
-      "这和 TypeR 等其他插件无关：所有用 WebView 显示界面的第三方插件都会这样。TypeR 3.0.2 起在这种情况下改用不需要 WebView 的界面，所以它仍能使用。",
+      "Photoshop 未检测到有效的 Adobe 账号登录状态，已阻止本插件加载界面。",
+      "",
+      "处理方法",
+      "1. 登录 Creative Cloud，并重新启动 Photoshop。",
+      "2. 若 Photoshop 刚刚启动，账号信息可能仍在同步，请稍候片刻，再点击“重新加载”。",
+      "3. 若当前环境无法登录账号（如离线授权或非官方安装版本），请改用不受此限制的 Photoshop 版本。",
+      "",
+      "当前版本：Photoshop " + photoshop,
+      "账号登录要求：",
+      "  27.6 及更早版本　不要求登录",
+      "  27.7 至 28.0　　必须登录",
+      "  后续版本　　　　以 Adobe 官方说明为准",
+      "",
+      "该限制由 Photoshop 设定，与插件安装是否完整无关，无需重新安装插件。",
+      "",
+      "日志记录：" + line,
     ].join("\n");
   }
   return [
-    "Photoshop refuses to create WebViews for third-party plugins, so the panel cannot appear (its UXP log says: " + line + ").",
-    "Photoshop only creates them with a signed-in Adobe account. Usual causes: no Adobe account signed in; an enterprise, education or offline licence; a modified Photoshop installation. It also happens right after Photoshop starts, before the account is signed in.",
-    "Sign in to Creative Cloud with your Adobe account and restart Photoshop. If Photoshop has just started, wait a few seconds, then click Reload.",
-    "This does not come from other plugins such as TypeR: every third-party plugin whose interface uses a WebView fails the same way. TypeR 3.0.2 and later switch to an interface without a WebView in this case, which is why TypeR still works.",
+    "Photoshop did not detect a signed-in Adobe account and has blocked this plugin from loading its interface.",
+    "",
+    "What to do",
+    "1. Sign in to Creative Cloud, then restart Photoshop.",
+    "2. If Photoshop has just started, the account may still be synchronizing. Wait a moment, then click Reload.",
+    "3. If signing in is not possible in this environment (an offline licence or an unofficial installation, for example), use a Photoshop version without this restriction.",
+    "",
+    "Current version: Photoshop " + photoshop,
+    "Adobe account sign-in:",
+    "  27.6 and earlier: not required",
+    "  27.7 to 28.0: required",
+    "  Later versions: refer to Adobe's documentation",
+    "",
+    "Photoshop sets this restriction. It is unrelated to the plugin's installation, and reinstalling the plugin is not necessary.",
+    "",
+    "Log entry: " + line,
   ].join("\n");
 }
 
@@ -188,10 +213,10 @@ function webViewFailureText(facts, lang) {
 }
 
 // The cause the log names, for the notice; null when it names none
-function webViewCauseText(facts, lang) {
+function webViewCauseText(facts, lang, photoshop) {
   if (!facts) return null;
   if (facts.failure) return webViewFailureText(facts, lang);
-  if (facts.refusal) return webViewRefusalText(facts.refusal, lang);
+  if (facts.refusal) return webViewRefusalText(facts.refusal, lang, photoshop);
   return null;
 }
 

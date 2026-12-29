@@ -43,7 +43,7 @@ const chinese = monitor('win32', { locale: 'zh_CN' });
 chinese.startup.begin();
 assert.strictEqual(chinese.shown.text, '正在加载 LabelPlus-Nondum…');
 chinese.tick();
-assert.match(chinese.shown.text, /^LabelPlus-Nondum 无法显示界面。/);
+assert.match(chinese.shown.text, /^LabelPlus-Nondum 无法显示界面\n/);
 assert.match(chinese.shown.text, /仍在等待/);
 assert.match(chinese.shown.text, /start=false, stop=false, bridge=false/, 'the facts stay readable for a report');
 
@@ -309,7 +309,7 @@ function hostHarness({ readWebViewFolders, log = null, locale = 'fr_FR' } = {}) 
   for (const tick of [...refused.timers.values()]) tick();
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   const refusedText = refused.nodes['typer-status'].textContent;
-  assert.match(refusedText, /^LabelPlus-Nondum 无法显示界面。\nPhotoshop 拒绝为第三方插件创建 WebView/, 'the cause comes right under the title');
+  assert.match(refusedText, /^LabelPlus-Nondum 无法显示界面\n\nPhotoshop 未检测到有效的 Adobe 账号登录状态/, 'the cause comes right under the title');
   assert.match(refusedText, /webViewDataStorage_ is not available/);
   assert.match(refusedText, /Adobe 账号/);
   assert.doesNotMatch(refusedText, /仍在等待/, 'the guesses give way to the cause');
@@ -323,7 +323,7 @@ function hostHarness({ readWebViewFolders, log = null, locale = 'fr_FR' } = {}) 
   earlier.panel.show();
   for (const tick of [...earlier.timers.values()]) tick();
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
-  assert.doesNotMatch(earlier.nodes['typer-status'].textContent, /refuses/);
+  assert.doesNotMatch(earlier.nodes['typer-status'].textContent, /did not detect a signed-in/);
   assert.match(earlier.nodes['typer-status'].textContent, /keeps waiting/);
   await earlier.panel.destroy();
 
@@ -336,7 +336,7 @@ function hostHarness({ readWebViewFolders, log = null, locale = 'fr_FR' } = {}) 
   for (const tick of [...noRuntime.timers.values()]) tick();
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   const noRuntimeText = noRuntime.nodes['typer-status'].textContent;
-  assert.match(noRuntimeText, /^LabelPlus-Nondum could not display its interface\.\nPhotoshop could not create the WebView/);
+  assert.match(noRuntimeText, /^LabelPlus-Nondum could not display its interface\.\n\nPhotoshop could not create the WebView/);
   assert.match(noRuntimeText, /Home screen/);
   assert.strictEqual(noRuntime.nodes['typer-webview-help'].textContent, 'Install WebView2');
   await noRuntime.nodes['typer-webview-help'].onclick();
