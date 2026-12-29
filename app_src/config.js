@@ -1,6 +1,6 @@
 const config = {
   appTitle: "LabelPlus-Nondum",
-  appVersion: "1.2.8",
+  appVersion: "1.2.9",
   appUrl: "https://github.com/Dryiceee/LabelPlus-Nondum",
   typerToolsUrl: "https://swirt.github.io/typertools/",
   authorName: "dryice",

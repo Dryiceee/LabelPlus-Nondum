@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.9
+
+- Applying a style no longer deletes the end of a text. Point text went through a text box sized from the font size alone; with tracking, a horizontal scale or a layer scaled by free transform the box was too small, and Photoshop deletes what does not fit when it turns a box back into point text (测试测试测试 became 测试测). Point text is now written directly, and converting between point and paragraph text first makes room for every line. Text already cut stays cut: undo it with History, or type it again.
+- Paragraph text: when a style makes the text larger, the box grows with it instead of hiding the last lines.
+- Pasting into a small selection keeps the whole text, which may then extend past the selection.
+- The notice shown when Photoshop blocks the panel because no Adobe account is signed in is rewritten: what to do first, then the running Photoshop version and which versions require signing in (27.7 to 28.0; 27.6 and earlier do not).
+
 ## 1.2.8
 
 - Installer: where Creative Cloud is installed, its plugin installer now installs LabelPlus-Nondum, and the result is checked. Until now only Photoshop's plugin list had the new version, and Creative Cloud rewrites that list from its own record when it installs another plugin (TypeR, for example): LabelPlus-Nondum then went back to an older version or disappeared. When Creative Cloud does not take the installation, the plugin is installed as before and the installer says so.
